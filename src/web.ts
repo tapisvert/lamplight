@@ -1,124 +1,170 @@
 import { el, type GameModule, type TableHandle, type View } from '@tapisvert/tapis/web';
 import { art } from './art.ts';
-import { SHAPES, TOOLS } from './cards.ts';
-import { type HandScene, LANE, LOOK, type TableScene, UNCOVER, type Walker } from './game.ts';
+import { BITE, SHAPES, TOOLS } from './cards.ts';
+import { CALL, DOORSTEP, type Exit, FEED, type Fuel, fuelOf, type Fx, type HandScene, harmOf, LANE, LOOK, priceOf, strengthOf, type TableScene, UNCOVER, UNCOVER_SEEN, type Walker } from './game.ts';
+import { merged, tell, tellPlays } from './log.ts';
+import { fly, glide, type Places, places } from './motion.ts';
 
+export { style } from './style.ts';
 export const drawsSeats = true;
-
-export const style = `
-:root { --light: #f2c14e; --push: #7fb4e8; --ember: #e2703a; }
-.lamp { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 10px 8px; overflow-y: auto; }
-.lp-stats { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.lp-hearth { flex: 1; min-width: 130px; height: 26px; border-radius: 8px; background: #0006; position: relative; overflow: hidden; }
-.lp-hearth i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b3401f, var(--ember)); transition: width .5s; }
-.lp-hearth span { position: relative; padding: 0 8px; line-height: 26px; font-weight: 700; font-size: .9rem; }
-.lp-count { font-weight: 800; border-radius: 8px; padding: 2px 10px; color: #14251c; white-space: nowrap; }
-.lp-count.light { background: var(--light); } .lp-count.push { background: var(--push); }
-.lp-dim { color: var(--chalk-dim); font-size: .85rem; }
-.lp-lane { display: grid; grid-template-columns: repeat(${LANE}, 1fr); gap: 5px; }
-.lp-step { background: #0003; border-radius: 10px; min-height: 86px; padding: 4px 3px 3px; display: flex; flex-direction: column; gap: 4px; justify-content: end; text-align: center; font-size: .72rem; color: var(--chalk-dim); }
-.lp-step.near { background: linear-gradient(#e2703a00, #e2703a44); }
-.shape { all: unset; box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 1px; border-radius: 8px; padding: 4px 2px; min-height: 52px; background: #41565a; color: #c6d3d3; cursor: pointer; text-align: center; font-size: .72rem; font-weight: 700; line-height: 1.1; }
-.shape svg { width: 26px; height: 26px; }
-.shape.seen { background: #2e4348; outline: 2px dashed #9fb5b5; outline-offset: -3px; }
-.shape.up { background: var(--card); color: #3b2430; }
-.shape.friend { color: #2c6e3f; }
-.shape small { font-weight: 600; opacity: .85; }
-.shape:focus-visible, .shape.picked { outline: 3px solid var(--light); outline-offset: 0; }
-.shape:disabled, .tool:disabled { cursor: default; opacity: 1; }
-.tool { all: unset; box-sizing: border-box; background: var(--card); color: var(--ink); border-radius: 9px; padding: 5px 4px; min-height: 74px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 2px; text-align: center; cursor: pointer; font-size: .78rem; font-weight: 700; line-height: 1.1; }
-.tool.off:disabled { opacity: .5; }
-.tool:focus-visible, .tool.picked { outline: 3px solid var(--light); }
-.tool .pips { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; align-items: center; align-self: center; }
-.pip { width: 15px; height: 15px; border-radius: 50%; background: var(--light); box-shadow: inset 0 0 0 2px #b9861a; }
-.pip.push { border-radius: 4px; background: var(--push); box-shadow: inset 0 0 0 2px #35679a; }
-.tool small { font-weight: 600; color: var(--muted); } .tool .cost { background: #1d2420; color: var(--light); border-radius: 6px; padding: 1px 6px; font-size: .72rem; white-space: nowrap; }
-@media (max-width: 340px) { .tool { font-size: .7rem; } .tool .cost { font-size: .66rem; padding: 1px 4px; } }
-.tool.none { background: #0002; }
-.lp-market { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
-.lp-hand { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 5px; }
-.lp-hand .tool { max-width: 110px; width: 100%; justify-self: center; min-height: clamp(80px, 13vh, 120px); }
-.lp-news { margin: 0; min-height: 2.6em; font-size: .92rem; } .lp-news p { margin: 0 0 2px; }
-.lamp > * { flex: none; }
-/* What is asked and what can be done stay in reach of the thumb. */
-.lp-foot { position: sticky; bottom: -8px; z-index: 2; margin-top: auto; padding: 6px 0 8px; display: grid; gap: 8px; background: linear-gradient(#12352400, #123524 10px); }
-.lp-ask { max-height: 60vh; overflow: auto; background: #0b1e14; border: 2px solid var(--light); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
-.lp-ask h2 { font-size: 1rem; } .lp-ask .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 5px; } .lp-ask p { margin: 0; font-size: .85rem; color: var(--chalk-dim); }
-.lp-ask .row .tool, .lp-ask .row .shape { width: 100%; } .lp-ask button:not(.tool):not(.shape) { min-height: 44px; padding: 6px 10px; }
-.lp-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-.lp-acts button { min-height: 48px; padding: 6px 8px; line-height: 1.15; }
-.lp-crew { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.lp-crew li { background: #0003; border-radius: 8px; padding: 3px 9px; font-size: .85rem; border: 2px solid transparent; white-space: nowrap; }
-.lp-crew li.turn { border-color: var(--light); } .lp-crew li.away { opacity: .55; }
-.lp-label { font-size: .8rem; color: var(--chalk-dim); margin: 0 0 -4px; }
-@media (orientation: landscape) and (max-height: 500px) {
-  .screen-player .lamp { display: grid; grid-template-columns: 1.1fr 1fr; grid-auto-rows: min-content; column-gap: 12px; padding-top: 6px; }
-  .screen-player .lp-left { grid-row: 1 / 9; display: grid; gap: 6px; align-self: start; } .screen-player .lp-stats { padding-right: 0; }
-  .screen-player .lp-crew { padding-right: 86px; min-height: 44px; }
-}
-.lp-left { display: contents; }
-
-.screen-table .lamp { padding: 0 20px 14px; gap: 14px; }
-.screen-table .lp-hearth { height: 40px; } .screen-table .lp-hearth span { line-height: 40px; font-size: 1.3rem; }
-.screen-table .lp-count { font-size: 1.3rem; } .screen-table .lp-dim { font-size: 1.1rem; }
-.screen-table .lp-lane { flex: 1.5; min-height: 190px; gap: 12px; } .screen-table .lp-step { font-size: 1rem; flex-flow: row wrap; align-items: end; justify-content: center; align-content: end; gap: 8px; padding: 10px; }
-.screen-table .lp-step > span { width: 100%; }
-.screen-table .shape { width: min(130px, 100%); min-height: 118px; font-size: 1.1rem; padding: 8px 4px; } .screen-table .shape svg { width: 54px; height: 54px; }
-.screen-table .lp-market { grid-template-columns: repeat(5, minmax(0, 170px)); justify-content: center; gap: 12px; }
-.screen-table .tool { font-size: 1.05rem; min-height: 108px; padding: 8px 6px; } .screen-table .pip { width: 22px; height: 22px; } .screen-table .tool .cost { font-size: 1rem; }
-.screen-table .lp-news { font-size: 1.25rem; min-height: 4.2em; text-align: center; font-weight: 600; } .screen-table .lp-crew { justify-content: center; } .screen-table .lp-crew li { font-size: 1.15rem; padding: 6px 14px; }
-`;
 
 const nameOf = (v: View, seat: number) => v.seats[seat]?.name ?? `seat ${seat + 1}`;
 const known = (v: View, id: string) => v.revealed.get(id) as string | undefined;
+const scene = (v: View) => v.global as unknown as TableScene;
+const own = (v: View) => v.local as unknown as HandScene | null;
+const where = (step: number) => (step === LANE ? 'woods' : step === DOORSTEP ? 'doorstep' : step === 1 ? '1 step' : `${step} steps`);
+const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-function toolCard(name: string | null, o: { cost?: boolean; onclick?: () => void; cls?: string } = {}): HTMLElement {
+// What this player knows a shape to be: uncovered, seen in private, or nothing.
+const faceOf = (v: View, w: Walker) => w.face ?? known(v, own(v)?.looks[w.id] ?? '');
+
+// -- What the cards say, for the hint under the mouse or below the hand.
+
+function aboutTool(name: string): string {
+  const t = TOOLS[name];
+  const does = [t.light && `${t.light} light`, t.push && `${t.push} push`, t.draw && `draw ${plural(t.draw, 'card')}`, t.text].filter(Boolean).join(', ');
+  return `${does[0].toUpperCase()}${does.slice(1)}.${t.lend ? ' You can lend it to somebody on their turn.' : ''}${t.cost ? ` Costs ${t.cost} light.` : ''}`;
+}
+
+function aboutShape(face: string, w: Pick<Walker, 'bitten'> = { bitten: false }): string {
+  const s = SHAPES[face];
+  const text = s.text ? ` In the light: ${s.text}` : '';
+  if (s.friend) return `A friend. Uncover it before the doorstep and it warms the hearth by 1.${text}`;
+  const strength = strengthOf(w, face);
+  const push = strength ? `${strength} push drives it off` : 'It takes no push';
+  return `${push}.${s.gift ? '' : ` It costs the hearth ${harmOf(w, face)} if it gets in.`}${text}`;
+}
+
+function aboutWalker(v: View, w: Walker): string {
+  const face = faceOf(v, w);
+  const seen = w.seen.filter((s) => s !== v.seat).map((s) => nameOf(v, s));
+  const others = seen.length && !w.face ? ` ${seen.join(' and ')} looked at it.` : '';
+  const bite = w.bitten ? ` It was bitten: ${BITE.strength} more push, ${BITE.harm} more harm.` : '';
+  if (!face) return `Nobody knows what it is until it is uncovered, or stands on the doorstep. ${LOOK} light to look alone, ${UNCOVER} to uncover it, ${UNCOVER_SEEN} if you have looked before.${bite}${others}`;
+  const more = [
+    w.push ? `${w.push} push is on it already.` : '',
+    w.loot ? `It holds a ${TOOLS[w.loot].title}, yours if you drive it off.` : '',
+    w.sits ? (w.sits > 1 ? `It sits for ${plural(w.sits - 1, 'more turn')} after this one.` : 'It gets up when this turn ends.') : '',
+    w.step === DOORSTEP && w.sits < 2 ? 'It gets in when this turn ends.' : '',
+  ].filter(Boolean);
+  return [aboutShape(face, w), ...more].join(' ') + bite + others;
+}
+
+// -- Cards. Where they cannot be tapped they are no buttons, since a disabled
+// button gives no hint either.
+
+interface CardProps {
+  key?: string;
+  onclick?: () => void;
+  cls?: string;
+}
+
+const pips = (n: number, cls: string) => Array.from({ length: n }, () => el('i', { class: `pip ${cls}` }));
+
+function toolCard(name: string | null, o: CardProps & { cost?: boolean } = {}): HTMLElement {
   if (!name) return el('div', { class: 'tool none' });
   const t = TOOLS[name];
-  const pips = [...Array.from({ length: t.light }, () => el('i', { class: 'pip' })), ...Array.from({ length: t.push }, () => el('i', { class: 'pip push' }))];
-  const words = [t.draw ? `+${t.draw} card${t.draw > 1 ? 's' : ''}` : '', t.lend ? 'can lend' : '', name === 'bell' ? 'everybody looks' : ''].filter(Boolean).join(', ');
-  const label = `${t.title}: ${[t.light && `${t.light} light`, t.push && `${t.push} push`, t.draw && `draw ${t.draw}`, t.text, t.lend && 'can be lent'].filter(Boolean).join(', ')}`;
+  const words = [t.draw ? `+${plural(t.draw, 'card')}` : '', t.lend ? 'can lend' : '', name === 'bell' ? 'all look' : '', name === 'tinder' ? 'burn one' : ''].filter(Boolean).join(', ');
   return el(
-    'button',
-    { class: `tool ${o.cls ?? ''}`, onclick: o.onclick, disabled: !o.onclick, 'aria-label': label, 'data-tool': name },
+    o.onclick ? 'button' : 'div',
+    { class: `tool ${o.cls ?? ''}`, ...(o.onclick ? { type: 'button', onclick: o.onclick } : { role: 'img' }), 'aria-label': `${t.title}. ${aboutTool(name)}`, 'data-tool': name, 'data-key': o.key, 'data-tip': `${t.title}\n${aboutTool(name)}` },
     t.title,
-    el('span', { class: 'pips' }, ...pips),
+    el('span', { class: 'pips' }, ...pips(t.light, ''), ...pips(t.push, 'push')),
     el('span', {}, o.cost ? el('span', { class: 'cost' }, `${t.cost} light`) : null, o.cost && words ? ' ' : null, words && el('small', {}, words)),
   );
 }
 
-// A shape as this device may know it: uncovered, seen in private, or fog.
-function shapeCard(v: View, w: Pick<Walker, 'id' | 'face'>, onclick?: () => void, picked = false): HTMLElement {
-  const face = w.face ?? known(v, w.id);
+function shapeFace(face: string, cls = '', ...more: (Node | string | null | false | '')[]): HTMLElement {
+  const s = SHAPES[face];
+  return el('div', { class: `shape ${s.friend ? 'friend' : ''} ${cls}`, 'data-tip': `${s.title}\n${aboutShape(face)}` }, art(s.art ?? face) as unknown as HTMLElement, s.title, ...more);
+}
+
+function shapeCard(v: View, w: Walker, o: CardProps = {}): HTMLElement {
+  const face = faceOf(v, w);
   const s = face ? SHAPES[face] : null;
-  const cls = `shape${w.face ? ' up' : face ? ' seen' : ''}${s?.friend ? ' friend' : ''}${picked ? ' picked' : ''}`;
+  const mine = v.seat !== null && w.seen.includes(v.seat);
+  const seen = w.seen.length > 1 ? `${w.seen.length} looked` : w.seen.length ? `${mine ? 'you' : nameOf(v, w.seen[0])} looked` : '';
+  const tip = aboutWalker(v, w);
   return el(
-    'button',
-    { class: cls, onclick, disabled: !onclick, 'data-shape': face ?? 'fog', 'aria-label': s ? `${s.title}${w.face ? '' : ', only you know'}` : 'A shape in the fog' },
-    art(face ?? 'fog') as unknown as HTMLElement,
+    o.onclick ? 'button' : 'div',
+    {
+      class: `shape${w.face ? ' up' : face ? ' seen' : ''}${s?.friend ? ' friend' : ''} ${o.cls ?? ''}`,
+      ...(o.onclick ? { type: 'button', onclick: o.onclick } : { role: 'img' }),
+      'data-shape': face ?? 'fog',
+      'data-key': o.key,
+      'data-tip': `${s?.title ?? 'A shape in the fog'}\n${tip}`,
+      'aria-label': `${s ? `${s.title}${w.face ? '' : ', only you know'}` : 'A shape in the fog'}. ${tip}`,
+    },
+    art(s?.art ?? face ?? 'fog') as unknown as HTMLElement,
     s?.title ?? '?',
-    s && !s.friend && el('small', {}, `push ${s.strength}, harm ${s.harm}`),
-    s && !w.face && el('small', {}, 'only you know'),
+    // One socket for each push it takes, filled as the push goes on.
+    s && face && !s.friend && el('span', { class: 'sockets' }, ...pips(w.push, 'push'), ...pips(strengthOf(w, face) - w.push, 'socket')),
+    s && face && !s.friend && el('small', {}, s.gift ? `brings ${s.gift}` : `harm ${harmOf(w, face)}`),
+    w.bitten && el('small', { class: 'bite' }, 'bitten'),
+    !w.face && seen && el('small', { class: 'who' }, seen),
+    w.loot && el('small', { class: 'loot' }, TOOLS[w.loot].title),
+    w.sits > 0 && el('small', { class: 'loot' }, w.sits > 1 ? `sits ${w.sits - 1}` : 'gets up'),
   );
 }
 
+// -- The board
+
 function hearth(g: TableScene): HTMLElement {
-  return el('div', { class: 'lp-hearth' }, el('i', { style: `width:${(100 * g.hearth) / g.hearthMax}%` }), el('span', {}, `Hearth ${g.hearth}/${g.hearthMax}`));
+  return el('div', { class: 'lp-hearth', 'data-key': 'hearth' }, el('i', { style: `width:${(100 * g.hearth) / g.hearthMax}%` }), el('span', {}, `Hearth ${g.hearth}/${g.hearthMax}`));
 }
 
-function lane(v: View, g: TableScene, pick?: (w: Walker) => void, picked = ''): HTMLElement {
+function lane(v: View, g: TableScene, pick?: (key: string) => void, picked = ''): HTMLElement {
   return el(
     'div',
     { class: 'lp-lane' },
-    ...Array.from({ length: LANE }, (_, i) => {
+    ...Array.from({ length: LANE + 1 }, (_, i) => {
       const step = LANE - i;
       return el(
         'div',
-        { class: `lp-step${step === 1 ? ' near' : ''}`, 'data-step': step },
-        ...g.lane.filter((w) => w.step === step).map((w) => shapeCard(v, w, pick && (() => pick(w)), w.id === picked)),
-        el('span', {}, step === LANE ? 'woods' : step === 1 ? 'the door' : `${step} steps`),
+        { class: `lp-step${step === DOORSTEP ? ' door-step' : ''}`, 'data-step': step },
+        ...g.lane.filter((w) => w.step === step).map((w) => {
+          const key = `shape ${w.id}`;
+          return shapeCard(v, w, { key, onclick: pick && (() => pick(key)), cls: key === picked ? 'picked' : '' });
+        }),
+        el('span', {}, where(step)),
       );
     }),
+  );
+}
+
+const EXITS: { [how in Exit]: string } = { driven: 'driven off', gone: 'went away', friend: 'came in', in: 'got in' };
+
+// Where things end up: the pot of light, the pot of push, the shapes that have
+// left and the fire.
+function pots(g: TableScene, show?: { gone(): void; fire(): void }): HTMLElement {
+  const pot = (what: 'light' | 'push') =>
+    el(
+      'div',
+      { class: `pot ${what}`, 'data-key': what, 'data-tip': what === 'light' ? 'Light\nTo look, to uncover, to buy and to burn. What is left at the end of the turn is lost.' : 'Push\nTo drive off what stands in the light. It stays on a shape, but what is left in the pot at the end of the turn is lost.' },
+      el('b', { class: `lp-count ${what}` }, `${g[what]} ${what}`),
+      el('span', { class: 'pips' }, ...pips(Math.min(g[what], 12), what === 'push' ? 'push' : '')),
+    );
+  const last = g.gone.at(-1);
+  const burnt = g.burnt.at(-1);
+  return el(
+    'div',
+    { class: 'lp-pots' },
+    pot('light'),
+    pot('push'),
+    el(
+      show ? 'button' : 'div',
+      { class: 'pile', 'data-key': 'gone', onclick: show?.gone, 'data-tip': last ? `${SHAPES[last.face].title}, ${EXITS[last.how]}\n${aboutShape(last.face)}` : 'Shapes that have left\nThe last one lies on top.' },
+      last ? (art(SHAPES[last.face].art ?? last.face) as unknown as HTMLElement) : null,
+      el('span', {}, el('b', {}, last ? SHAPES[last.face].title : 'Gone'), el('small', {}, last ? EXITS[last.how] : 'nobody yet')),
+      el('em', {}, String(g.gone.length)),
+    ),
+    el(
+      show ? 'button' : 'div',
+      { class: 'pile fire', 'data-key': 'fire', onclick: show?.fire, 'data-tip': 'The fire\nCards that were burned are out of the game. A thin deck comes round faster.' },
+      art('fire') as unknown as HTMLElement,
+      el('span', {}, el('b', {}, burnt ? TOOLS[burnt].title : 'Fire'), el('small', {}, burnt ? 'burned' : 'empty')),
+      el('em', {}, String(g.burnt.length)),
+    ),
   );
 }
 
@@ -129,61 +175,206 @@ function crew(v: View, g: TableScene): HTMLElement {
     ...g.players.map((p, i) => {
       const me = i === v.seat;
       const note = g.waiting.includes(i) ? (me ? ' choose' : ' is choosing') : !v.seats[i]?.connected ? ' is away' : p.lent ? (me ? ' have helped' : ' has helped') : '';
-      return el('li', { class: `${g.turn === i ? 'turn' : ''}${v.seats[i]?.connected ? '' : ' away'}`, 'data-seat': i }, `${me ? 'You' : nameOf(v, i)}${note}`);
+      return el('li', { class: `${g.turn === i ? 'turn' : ''}${v.seats[i]?.connected ? '' : ' away'}`, 'data-seat': i, 'data-key': `seat ${i}` }, `${me ? 'You' : nameOf(v, i)}${note}`);
     }),
   );
 }
 
-const woods = (g: TableScene) => (g.woods ? `${g.woods} more in the woods` : 'The woods are empty');
+function played(v: View, g: TableScene): HTMLElement {
+  return el(
+    'div',
+    { class: 'lp-played', 'data-key': 'played' },
+    el('span', { class: 'lp-dim' }, g.played.length ? 'Played' : 'Nothing played yet'),
+    ...g.played.map((c) => el('span', { class: 'chip', 'data-tip': `${TOOLS[c.name].title}\n${aboutTool(c.name)}` }, TOOLS[c.name].title, c.from !== g.turn && el('small', {}, ` ${c.from === v.seat ? 'you' : nameOf(v, c.from)}`))),
+  );
+}
+
+const woods = (g: TableScene) => (g.woods ? `${g.woods} in the woods` : 'The woods are empty');
+
+// -- The log. It is kept from one redraw to the next and only grows.
+
+class Log {
+  readonly node = el('div', { class: 'lp-log', role: 'log' });
+  #n = 0;
+  #seat: number | null = null;
+  #plays: string[] = []; // of the line at the end
+  // The entries nobody has read yet.
+  add(v: View) {
+    const g = scene(v);
+    // Somebody else's eyes from here on: a player got their seat back.
+    const reread = v.seat !== this.#seat;
+    if (reread) {
+      this.#seat = v.seat;
+      this.#n = 0;
+      this.#plays = [];
+      this.node.replaceChildren();
+    }
+    const fresh = merged(g.log, own(v)?.log).filter((e) => e.n > this.#n);
+    for (const e of fresh) {
+      this.#n = e.n;
+      const own_ = own(v)?.log.some((x) => x.n === e.n);
+      const say = (text: string) => tell(text, v.seat, (s) => nameOf(v, s));
+      if (e.plays && this.#plays.length) {
+        this.#plays.push(...e.plays);
+        (this.node.lastElementChild as HTMLElement).textContent = say(tellPlays(this.#plays, Number(/^@(\d+)/.exec(e.text)?.[1])));
+        continue;
+      }
+      this.#plays = [...(e.plays ?? [])];
+      this.node.append(el('p', { class: `${e.head ? 'head' : ''}${own_ ? ' own' : ''}` }, say(e.text)));
+    }
+    return reread ? [] : fresh;
+  }
+}
+
+// -- Things in motion
+
+function animate(v: View, box: HTMLElement, before: Places, after: Places, fx: Fx[]): void {
+  const at = (key: string | undefined) => (key ? (before.get(key) ?? after.get(key)) : undefined);
+  let delay = 0;
+  for (const f of fx) {
+    for (const what of ['light', 'push'] as const) {
+      const n = f[what] ?? 0;
+      for (let i = 0; i < Math.min(Math.abs(n), 6); i++) {
+        const pip = el('i', { class: `pip big ${what === 'push' ? 'push' : ''}` });
+        const pot = at(what);
+        const [from, to] = n > 0 ? [at(f.at) ?? at('played'), pot] : [pot, f.at ? at(f.at) : at('gone')];
+        fly(pip, from, to, { delay: delay + i * 70, shrink: 1 });
+      }
+    }
+    if (f.card) fly(toolCard(f.card, { cls: 'ghost' }), at(f.at) ?? at(`seat ${scene(v).turn}`), at(f.to), { delay, shrink: 0.3 });
+    if (f.gone) {
+      const face = scene(v).gone.find((x) => x.id === f.gone)?.face;
+      if (f.to === 'woods') fly(el('div', { class: 'shape ghost' }, art('fox') as unknown as HTMLElement), at(`shape ${f.gone}`), after.get('woods'), { delay, pause: 500 });
+      // Long enough to read a card that nobody had seen before.
+      if (face) fly(shapeFace(face, 'up ghost'), at(`shape ${f.gone}`), after.get('gone'), { delay, pause: 1100, shrink: 0.4 });
+    }
+    if (f.to === 'hearth') box.querySelector('.lp-hearth')?.animate([{ filter: 'none' }, { filter: 'brightness(1.8)' }, { filter: 'none' }], { duration: 700, delay });
+    delay += 180;
+  }
+}
+
+// The hint follows the mouse. On a screen in the middle of the table, a tap
+// opens it and another one closes it.
+function hints(box: HTMLElement, tap: boolean): () => void {
+  const tip = el('div', { class: 'tip', role: 'tooltip', hidden: true });
+  document.body.append(tip);
+  let x = -1;
+  let y = -1;
+  const show = (e: Element | null | undefined) => {
+    const t = e?.closest<HTMLElement>('[data-tip]');
+    tip.hidden = !t || !box.contains(t);
+    if (!t || tip.hidden) return;
+    const [title, ...text] = (t.dataset.tip as string).split('\n');
+    tip.replaceChildren(el('b', {}, title), text.join(' '));
+    const r = t.getBoundingClientRect();
+    const { width, height } = tip.getBoundingClientRect();
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, r.x + r.width / 2 - width / 2))}px`;
+    tip.style.top = `${r.y - height - 8 > 0 ? r.y - height - 8 : Math.min(innerHeight - height - 8, r.bottom + 8)}px`;
+  };
+  box.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    [x, y] = [e.clientX, e.clientY];
+    show(e.target as Element);
+  });
+  box.addEventListener('pointerleave', () => {
+    x = -1;
+    if (!tap) show(null);
+  });
+  if (tap) {
+    box.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const t = document.elementFromPoint(e.clientX, e.clientY);
+      const same = !tip.hidden && x === e.clientX && y === e.clientY;
+      [x, y] = [e.clientX, e.clientY];
+      show(same ? null : t);
+    });
+  }
+  // After a redraw something else may lie under the mouse.
+  return () => show(x < 0 ? null : document.elementFromPoint(x, y));
+}
 
 export const active: GameModule['active'] = (v) => {
-  const g = v.global as unknown as TableScene;
+  const g = scene(v);
   return g.waiting.length ? g.waiting : [g.turn];
 };
 
 export const mount: GameModule['mount'] = (root, table) => {
   const box = el('div', { class: 'lamp' });
   root.append(box);
-  return table.screen === 'table' ? { update: (v) => drawTable(box, v) } : phone(box, table);
+  const log = new Log();
+  const hint = hints(box, table.screen === 'table');
+  const paint = table.screen === 'table' ? (v: View) => drawTable(box, v, log) : phone(box, table, log);
+  let first = true;
+  return {
+    update(v) {
+      const before = places(box);
+      const fresh = log.add(v);
+      paint(v);
+      log.node.scrollTop = log.node.scrollHeight;
+      const after = places(box);
+      if (!first) {
+        glide(box, before);
+        animate(v, box, before, after, fresh.flatMap((e) => e.fx ?? []));
+      }
+      first = false;
+      hint();
+    },
+  };
 };
 
-function drawTable(box: HTMLElement, v: View): void {
-  const g = v.global as unknown as TableScene;
+function drawTable(box: HTMLElement, v: View, log: Log): void {
+  const g = scene(v);
   box.replaceChildren(
-    el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim' }, woods(g)), el('span', { class: 'lp-count light' }, `${g.light} light`), el('span', { class: 'lp-count push' }, `${g.push} push`)),
-    lane(v, g),
-    el('div', { class: 'lp-news' }, ...(g.news.length ? g.news.slice(-3) : [`${nameOf(v, g.turn)}'s turn.${g.lane.some((w) => w.step === LANE) ? ' A shape steps out of the woods.' : ''}`]).map((t) => el('p', {}, t))),
-    el('div', { class: 'lp-market' }, ...g.market.map((n) => toolCard(n, { cost: true }))),
-    crew(v, g),
+    el(
+      'div',
+      { class: 'lp-left' },
+      el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim', 'data-key': 'woods' }, woods(g))),
+      lane(v, g),
+      pots(g),
+      el('div', { class: 'lp-market' }, ...g.market.map((n, i) => toolCard(n, { cost: true, key: `market ${i}` }))),
+      crew(v, g),
+    ),
+    el('div', { class: 'lp-talk' }, played(v, g), log.node),
   );
-}
-
-function about(face: string): string {
-  const s = SHAPES[face];
-  if (s.friend) return `${s.title}, a friend: uncover it to let it in. ${s.text}`;
-  return `${s.title}: ${s.strength} push drives it off, ${s.harm} harm at the door.${s.text ? ` When uncovered: ${s.text}` : ''}`;
 }
 
 const QUESTIONS: { [kind: string]: string } = {
   discard: 'Choose a card to discard',
-  burn: 'Burn a card for good, or keep them all',
-  who: 'Who may burn a card?',
-  hound: 'The hound: who pays?',
-  look: 'The bell: which shape do you look at?',
+  burn: 'Burn a card for good?',
+  hound: 'Who pays?',
+  look: 'Which shape do you look at?',
 };
 
-function phone(box: HTMLElement, table: TableHandle): { update(v: View): void } {
-  let picked = '';        // shape or card the player has tapped
+function phone(box: HTMLElement, table: TableHandle, log: Log): (v: View) => void {
+  let picked = '';        // data-key of what the player has tapped
+  let feeding = false;    // choosing a card for the fire
   let last: View | null = null;
   const again = () => last && draw(last);
-  const pick = (id: string) => {
-    picked = picked === id ? '' : id;
+  const pick = (key: string) => {
+    picked = picked === key ? '' : key;
+    feeding = false;
     again();
   };
   const send = async (action: string, args: unknown = null, any = false) => {
-    // Having looked at a shape, one wants to do something about it.
-    if (action !== 'look') picked = '';
+    // One goes on with the same shape: from looking to uncovering to pushing.
+    if (!['look', 'uncover', 'push', 'answer'].includes(action)) picked = '';
+    feeding = false;
     if (!(await table.act(action, args as never, any))) again();
+  };
+
+  function list(title: string, items: HTMLElement[], empty: string): void {
+    const box = el('dialog', { class: 'lp-list', onclose: () => box.remove(), onclick: (e: Event) => e.target === box && box.remove() }, el('h2', {}, title), el('div', { class: 'scroll' }, ...(items.length ? items : [el('p', {}, empty)])), el('button', { onclick: () => box.remove() }, 'Close'));
+    document.body.append(box);
+    box.showModal();
+  }
+  const line = (card: HTMLElement, title: string, text: string) => el('div', { class: 'row' }, card, el('div', {}, el('b', {}, title), el('p', {}, text)));
+  const showGone = (g: TableScene) => list('Shapes that have left', [...g.gone].reverse().map((x) => line(shapeFace(x.face, 'up'), `${SHAPES[x.face].title}, ${EXITS[x.how]}`, aboutShape(x.face))), 'Nobody yet. The last one to leave will lie on top.');
+  const showCards = (title: string, names: string[], empty: string) => list(title, [...names].reverse().map((n) => line(toolCard(n), TOOLS[n].title, aboutTool(n))), empty);
+  const showLog = () => {
+    const copy = log.node.cloneNode(true) as HTMLElement;
+    copy.className = 'lp-log all';
+    list('What has happened', [copy], '');
+    copy.scrollIntoView({ block: 'end' });
   };
 
   function question(v: View, g: TableScene, q: HandScene['questions'][number]): HTMLElement {
@@ -191,93 +382,166 @@ function phone(box: HTMLElement, table: TableHandle): { update(v: View): void } 
     const reply = (...picks: number[]) => void send('answer', { id: q.id, picks }, true);
     if (q.kind === 'offer') {
       const { from, card } = q.about as { from: number; card: string };
+      const face = known(v, card);
       return el(
         'div',
         { class: 'lp-ask', 'data-ask': 'offer' },
         el('h2', {}, `${nameOf(v, from)} offers you a card`),
-        el('div', { class: 'row' }, toolCard(known(v, card) ?? null), el('button', { onclick: () => reply(0) }, 'Take it'), el('button', { class: 'quiet', onclick: () => reply(1) }, 'No, thanks')),
+        el('div', { class: 'row' }, toolCard(face ?? null), el('button', { onclick: () => reply(0) }, 'Take it'), el('button', { class: 'quiet', onclick: () => reply(1) }, 'No, thanks')),
+        face && el('p', {}, aboutTool(face)),
       );
     }
     const option = (o: unknown, i: number): HTMLElement => {
       const go = () => reply(i);
-      if (q.kind === 'who') return el('button', { onclick: go }, o === v.seat ? 'Me' : nameOf(v, o as number));
       if (q.kind === 'hound') return el('button', { onclick: go }, o === 'hearth' ? 'Hearth loses 1' : 'All discard');
       if (q.kind === 'look') {
         const w = g.lane.find((x) => x.id === o) as Walker;
-        return el('div', {}, shapeCard(v, w, go), el('small', { class: 'lp-dim' }, w.step === LANE ? 'woods' : w.step === 1 ? 'the door' : `${w.step} steps`));
+        return el('div', {}, shapeCard(v, w, { onclick: go }), el('small', { class: 'lp-dim' }, where(w.step)));
       }
-      const pile = (o as { discard?: string }).discard;
-      if (pile) return el('div', {}, toolCard(pile, { onclick: go }), el('small', { class: 'lp-dim' }, 'discarded'));
-      return toolCard(known(v, typeof o === 'string' ? o : (o as { hand: string }).hand) ?? null, { onclick: go });
+      return typeof o === 'string' ? toolCard(known(v, o) ?? null, { onclick: go }) : fuelCard(v, o as Fuel, go);
     };
+    // What it was that asks, since it may have left already.
+    const cause = (q.about as { cause?: string } | null)?.cause ?? '';
     return el(
       'div',
       { class: 'lp-ask', 'data-ask': q.kind },
-      el('h2', {}, QUESTIONS[q.kind] ?? q.kind),
-      g.news.length > 0 && el('p', {}, g.news.at(-1) as string),
+      SHAPES[cause] ? el('div', { class: 'cause' }, shapeFace(cause, 'up'), el('div', {}, el('h2', {}, QUESTIONS[q.kind]), el('p', {}, `${SHAPES[cause].title}: ${SHAPES[cause].text}`))) : el('h2', {}, QUESTIONS[q.kind]),
       el('div', { class: 'row' }, ...q.options.map(option)),
       q.min === 0 && el('button', { class: 'quiet', onclick: () => reply() }, 'Keep them all'),
     );
   }
 
+  function fuelCard(v: View, f: Fuel, onclick: () => void): HTMLElement {
+    if ('hand' in f) return toolCard(known(v, f.hand) ?? null, { onclick });
+    const played = 'played' in f;
+    const name = played ? scene(v).played.find((c) => c.id === f.played)?.name : f.discard;
+    return el('div', {}, toolCard(name ?? null, { onclick }), el('small', { class: 'lp-dim' }, played ? 'played' : 'discarded'));
+  }
+
+  function fuel(v: View, h: HandScene, discard: string[]): HTMLElement {
+    const choice = fuelOf(h.hand, scene(v).played, discard, v.seat as number);
+    return el(
+      'div',
+      { class: 'lp-ask', 'data-ask': 'feed' },
+      el('h2', {}, `Burn a card for ${FEED} light`),
+      el('p', {}, 'It is gone for good, and the better ones come round sooner. One a turn.'),
+      el(
+        'div',
+        { class: 'row' },
+        ...choice.map((f) => fuelCard(v, f, () => void send('feed', f))),
+      ),
+      el('button', { class: 'quiet', onclick: () => pick('') }, 'Back'),
+    );
+  }
+
   function draw(v: View): void {
-    const g = v.global as unknown as TableScene;
-    const h = v.local as unknown as HandScene | null;
+    last = v;
+    const g = scene(v);
+    const h = own(v);
     const seat = v.seat;
-    const mine = v.phase === 'playing' && seat === g.turn;
+    const playing_ = v.phase === 'playing';
+    const mine = playing_ && seat === g.turn;
     const free = mine && !g.waiting.length;
     const questions = h?.questions ?? [];
+    const me = seat === null ? null : g.players[seat];
     const acts: HTMLElement[] = [];
     const button = (text: string, f: () => void, off = false, quiet = false) => el('button', { onclick: f, disabled: off, class: quiet ? 'quiet' : '' }, text);
 
-    const w = g.lane.find((x) => x.id === picked);
-    const card = h?.hand.includes(picked) ? picked : '';
-    if (w && free) {
-      if (w.face) {
-        const need = SHAPES[w.face].strength;
-        acts.push(button(g.push < need ? `${need} push needed` : `Drive it off (${need} push)`, () => void send('push', w.id), g.push < need));
-      } else {
-        if (!known(v, w.id)) acts.push(button(`Look alone (${LOOK} light)`, () => void send('look', w.id), g.light < LOOK));
-        acts.push(button(`Uncover (${UNCOVER} light)`, () => void send('uncover', w.id), g.light < UNCOVER));
+    const [kind, ref] = picked.split(/ (.*)/);
+    const w = kind === 'shape' ? g.lane.find((x) => x.id === ref) : undefined;
+    const slot = kind === 'market' ? Number(ref) : -1;
+    const good = g.market[slot];
+    const card = kind === 'card' && h?.hand.includes(ref) ? ref : '';
+    if (!w && !good && !card) picked = '';
+    if (!free) feeding = false;
+
+    let tip: [string, string] | null = null;
+    // A question comes first; what was tapped waits until it is answered.
+    const asked = questions.some((q) => !q.optional);
+    if (asked) tip = null;
+    else if (w) {
+      const face = faceOf(v, w);
+      tip = [face ? SHAPES[face].title : 'A shape in the fog', aboutWalker(v, w)];
+      if (free && w.face && SHAPES[w.face].friend) acts.push(button(`Call it in (${CALL} light)`, () => void send('call', w.id), g.light < CALL));
+      else if (free && w.face) {
+        const left = strengthOf(w, w.face) - w.push;
+        if (g.push >= left) acts.push(button(left ? `Drive it off (${left} push)` : 'Send it away', () => void send('push', w.id)));
+        else acts.push(button(g.push ? `Put ${g.push} push on it, ${left - g.push} to go` : `${left} push to go, you have none`, () => void send('push', w.id), !g.push));
+      } else if (free && seat !== null) {
+        const price = priceOf(w, seat);
+        if (!w.seen.includes(seat)) acts.push(button(`Look alone (${LOOK} light)`, () => void send('look', w.id), g.light < LOOK));
+        acts.push(button(`Uncover (${price} light)`, () => void send('uncover', w.id), g.light < price));
       }
-      acts.push(button('Back', () => pick(w.id), false, true));
-    } else if (card && !mine && v.phase === 'playing') {
+    } else if (good) {
+      tip = [TOOLS[good].title, aboutTool(good)];
+      if (free) acts.push(button(g.light < TOOLS[good].cost ? `Costs ${TOOLS[good].cost}, you have ${g.light}` : `Buy it (${TOOLS[good].cost} light)`, () => void send('buy', slot), g.light < TOOLS[good].cost));
+    } else if (card) {
       const face = known(v, card) as string;
-      if (!TOOLS[face].lend) acts.push(button(`${TOOLS[face].title} cannot be lent`, () => {}, true));
-      else if (g.players[seat as number].lent) acts.push(button('You have helped in this turn', () => {}, true));
-      else acts.push(button(`Offer it to ${nameOf(v, g.turn)}`, () => void send('lend', card, true)));
-      acts.push(button('Back', () => pick(card), false, true));
-    } else if (free) {
+      tip = [TOOLS[face].title, aboutTool(face)];
+      if (free) acts.push(button('Play it', () => void send('play', card)));
+      else if (playing_ && !mine) {
+        if (!TOOLS[face].lend) acts.push(button('It cannot be lent', () => {}, true));
+        else if (me?.lent) acts.push(button('You have helped in this turn', () => {}, true));
+        else acts.push(button(`Offer it to ${nameOf(v, g.turn)}`, () => void send('lend', { card, to: g.turn }, true)));
+      }
+    }
+    if (tip) acts.push(button('Back', () => pick(picked), false, true));
+    else if (free && !asked) {
       if (h?.hand.length) acts.push(button('Play all', () => void playAll()));
+      if (g.fed) acts.push(button('Burned one', () => {}, true, true));
+      else acts.push(button(`Burn a card (${FEED} light)`, () => ((feeding = true), again()), g.light < FEED, true));
       acts.push(button('End turn', () => void send('end'), false, !!h?.hand.length));
-    } else if (seat !== null && g.slow && v.phase === 'playing' && !questions.length) {
-      acts.push(button(g.waiting.length ? 'Choose for them' : `End ${nameOf(v, g.turn)}'s turn`, () => void send('skip', null, true), false, true));
+    } else if (seat !== null && g.slow && playing_ && !questions.length) {
+      acts.push(button(g.waiting.length ? 'Choose for them' : `End ${nameOf(v, g.turn)}'s turn`, () => void send('skip', g.waiting.length ? 'question' : 'turn', true), false, true));
     }
 
-    const w2 = g.waiting.filter((i) => i !== seat).map((i) => nameOf(v, i));
-    const hint = v.phase !== 'playing' ? '' : questions.some((q) => !q.optional) ? '' : w2.length ? `Waiting for ${w2.join(' and ')}.` : known(v, picked) && w ? about(known(v, picked) as string) : mine ? (h?.hand.length ? `Your turn: tap cards to play them.${g.round === 1 ? ' Yellow is light, to see and to buy. Blue is push, to drive shapes off.' : ''}` : 'Tap a shape or a market card, or end your turn.') : `${nameOf(v, g.turn)}'s turn. Tap a card that can be lent to offer it.`;
-    const news = [...g.news.slice(-2), ...(hint ? [hint] : [])];
-    const played = g.played.length ? `Played: ${g.played.map((c) => TOOLS[c.name].title + (c.from === g.turn ? '' : ` (${c.from === seat ? 'you' : nameOf(v, c.from)})`)).join(', ')}` : '';
-    const me = seat === null ? null : g.players[seat];
+    const others = g.waiting.filter((i) => i !== seat).map((i) => nameOf(v, i));
+    const door = g.lane.filter((x) => x.step === DOORSTEP && x.face && !SHAPES[x.face].friend && !SHAPES[x.face].gift && x.sits < 2);
+    const prompt = !playing_ || asked ? '' : others.length ? `Waiting for ${others.join(' and ')}.` : mine
+      ? h?.hand.length ? `Your turn: play your cards for light and push. Tap anything to see what it does.` : door.length ? `${door.map((x) => SHAPES[x.face as string].title).join(' and ')} on the doorstep: it gets in when you end your turn.` : 'Tap a shape or a market card, or end your turn.'
+      : `${nameOf(v, g.turn)}'s turn.${seat === null ? '' : ' Tap a card that can be lent to offer it.'}`;
 
     const scroll = box.scrollTop;
     box.replaceChildren(
       el(
         'div',
         { class: 'lp-left' },
-        el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim' }, woods(g))),
-        lane(v, g, free ? (x) => pick(x.id) : undefined, picked),
-        el('p', { class: 'lp-label' }, 'Market'),
-        el('div', { class: 'lp-market' }, ...g.market.map((n, i) => toolCard(n, { cost: true, cls: free && n && TOOLS[n].cost > g.light ? 'off' : '', onclick: free && n && TOOLS[n].cost <= g.light ? () => void send('buy', i) : undefined }))),
+        el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim', 'data-key': 'woods' }, woods(g))),
+        lane(v, g, pick, picked),
+        pots(g, { gone: () => showGone(scene(last as View)), fire: () => showCards('Burned cards', scene(last as View).burnt, 'Nothing yet. A thin deck comes round faster.') }),
+        el('div', { class: 'lp-market', 'aria-label': 'Market' }, ...g.market.map((n, i) => {
+          const key = `market ${i}`;
+          return toolCard(n, { cost: true, key, cls: `${free && n && TOOLS[n].cost > g.light ? 'off' : ''}${picked === key ? ' picked' : ''}`, onclick: () => pick(key) });
+        })),
       ),
-      crew(v, g),
-      el('div', { class: 'lp-news', role: 'status' }, ...news.map((t) => el('p', {}, t))),
-      el('div', { class: 'lp-stats' }, el('span', { class: 'lp-count light' }, `${g.light} light`), el('span', { class: 'lp-count push' }, `${g.push} push`), el('span', { class: 'lp-dim' }, played || (me ? `Deck ${me.deck}, discard ${me.discard.length}` : ''))),
-      // While one of them has to go, the hand is already up there as the choices.
-      el('div', { class: 'lp-hand', hidden: questions.some((q) => q.kind === 'discard' || q.kind === 'burn') }, ...(h?.hand ?? []).map((id) => toolCard(known(v, id) ?? null, { cls: id === picked ? 'picked' : '', onclick: v.phase !== 'playing' ? undefined : free ? () => void send('play', id) : mine ? undefined : () => pick(id) }))),
-      el('div', { class: 'lp-foot' }, ...questions.map((q) => question(v, g, q)), acts.length > 0 && el('div', { class: 'lp-acts' }, ...acts)),
+      el(
+        'div',
+        { class: 'lp-talk' },
+        crew(v, g),
+        el('div', { class: 'lp-logbox' }, log.node, el('button', { class: 'quiet', type: 'button', onclick: showLog }, 'Log')),
+      ),
+      el(
+        'div',
+        { class: 'lp-mine' },
+        el('div', { class: 'lp-stats' }, played(v, g), me && el('button', { class: 'lp-pile', type: 'button', onclick: () => showCards('Your discard pile', scene(last as View).players[seat as number].discard, 'It is empty.') }, `Deck ${me.deck}, discard ${me.discard.length}`)),
+        // While one of them has to go, the hand is already up there as the choices.
+        el('div', { class: 'lp-hand', hidden: feeding || questions.some((q) => q.kind === 'discard' || q.kind === 'burn') }, ...(h?.hand ?? []).map((id) => {
+          const key = `card ${id}`;
+          // The first tap says what it does, the second plays it.
+          return toolCard(known(v, id) ?? null, { key, cls: key === picked ? 'picked' : '', onclick: () => (free && picked === key ? void send('play', id) : pick(key)) });
+        })),
+        el(
+          'div',
+          { class: 'lp-foot' },
+          ...questions.map((q) => question(v, g, q)),
+          feeding && h && me && fuel(v, h, me.discard),
+          !feeding && (tip ? el('p', { class: 'lp-tip', role: 'status' }, el('b', {}, tip[0]), ' ', tip[1]) : prompt && el('p', { class: 'lp-dim', role: 'status' }, prompt)),
+          !feeding && acts.length > 0 && el('div', { class: 'lp-acts' }, ...acts),
+        ),
+      ),
     );
     box.scrollTop = scroll;
+    log.node.scrollTop = log.node.scrollHeight;
   }
 
   // Plays the hand card by card, and stops where something has to be decided.
@@ -294,8 +558,8 @@ function phone(box: HTMLElement, table: TableHandle): { update(v: View): void } 
   async function playEach(): Promise<void> {
     for (;;) {
       const v = last as View;
-      const g = v.global as unknown as TableScene;
-      const id = (v.local as unknown as HandScene).hand[0];
+      const g = scene(v);
+      const id = own(v)?.hand[0];
       if (!id || g.waiting.length || g.turn !== v.seat || v.phase !== 'playing') return;
       const version = v.version;
       if (!(await table.act('play', id))) return;
@@ -304,12 +568,7 @@ function phone(box: HTMLElement, table: TableHandle): { update(v: View): void } 
     }
   }
 
-  return {
-    update(v) {
-      last = v;
-      draw(v);
-    },
-  };
+  return draw;
 }
 
 export const help: GameModule['help'] = () =>
@@ -320,16 +579,19 @@ export const help: GameModule['help'] = () =>
     el(
       'ul',
       {},
-      el('li', {}, 'Each turn, every shape takes a step to the door and a new one comes out of the woods. One that gets in does its harm to the hearth.'),
-      el('li', {}, 'Play your cards for light and push. Light buys cards from the market. It also shows you a shape: 1 to look alone, 2 to uncover it for everybody.'),
-      el('li', {}, 'An uncovered shape can be driven off with enough push. Some do something when they are uncovered, good or bad.'),
-      el('li', {}, 'Friends come in when uncovered, and warm the hearth. Do tell each other what you have seen.'),
-      el('li', {}, 'On somebody else\'s turn you may offer them one card marked "can lend". You draw another one for it.'),
+      el('li', {}, 'Every turn a shape steps out of the woods, now and then two. It pushes on the one in front, and that one on the next, up to the first gap. When the woods are empty, the last ones come by themselves.'),
+      el('li', {}, 'What is pushed onto the doorstep shows itself and does what it says. You have that one turn to deal with it. Then it gets in and does its harm to the hearth.'),
+      el('li', {}, 'Play your cards for light and push. What is left in the pots at the end of your turn is lost.'),
+      el('li', {}, `Light: ${LOOK} to look at a shape alone, ${UNCOVER} to uncover it for everybody, or ${UNCOVER_SEEN} if you have looked at it before. It also buys cards from the market, and once a turn ${FEED} light burns a card for good: from your hand, your discard pile, or one you have just played.`),
+      el('li', {}, 'Push drives off what stands in the light. It stays on the shape, so a big one can be worn down by several players.'),
+      el('li', {}, `Friends come in when you uncover them, bring something and warm the hearth. One that is dragged out onto the doorstep still brings it, but no warmth. One that stands in the light already can be called in for ${CALL} light.`),
+      el('li', {}, 'The shapes get worse as the night goes on. And there is one fox in every game, of several kinds. It may be anywhere, and nobody knows which it is.'),
+      el('li', {}, 'Tell each other what you have seen. On somebody else\'s turn you may offer them one card marked "can lend", and draw another for it.'),
       el('li', {}, 'At the end of your turn you discard what is left and draw five.'),
     ),
   );
 
 export const result: GameModule['result'] = (v) => {
-  const g = v.global as unknown as TableScene;
+  const g = scene(v);
   return g.over === 'won' ? `The lane is quiet. You all win, with ${g.hearth} left on the hearth.` : 'The hearth is out. The night wins.';
 };
