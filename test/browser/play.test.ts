@@ -171,7 +171,7 @@ test('the market, and a night that ends well', async () => {
     await card.tap();
     assert.equal(g.state().light, 4);
     await ann.tap('text=/^Buy it/');
-    await ann.waitForSelector('text=/^[012] light$/');
+    await ann.waitForSelector('text=/^You buy an? /'); // a market price reads like the pot does
     assert.ok(g.state().players[0].discard.includes(name as string));
     // Skip to the last shape of the night.
     const s = g.state();
