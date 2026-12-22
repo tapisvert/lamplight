@@ -57,12 +57,12 @@ test('a turn with three phones: look alone, uncover, a question to everybody, a 
   try {
     // Ann plays her hand and looks at the shape by herself.
     await ann.tap('text=Play all');
-    await ann.waitForSelector('text="4 light"');
+    await ann.waitForSelector('.lp-count >> text="4 light"');
     await ann.tap('.shape');
     await ann.waitForSelector('text=/Nobody knows what it is/');
     await ann.tap('text=/Look alone/');
     await ann.waitForSelector('.lp-lane [data-shape=gust]');
-    await g.tablet.waitForSelector('text="3 light"');
+    await g.tablet.waitForSelector('.lp-count >> text="3 light"');
     assert.equal(await g.tablet.locator('[data-shape=fog]').count(), 1);
     await bob.waitForSelector('text=Ann looks at the shape');
     assert.ok(!/gust/i.test(await bob.content()), "Bob's page knows nothing");
@@ -93,7 +93,7 @@ test('a turn with three phones: look alone, uncover, a question to everybody, a 
     await bob.waitForSelector('text=Cat offers Ann a card');
     assert.equal(await bob.locator('[data-ask=offer]').count(), 0);
     await ann.tap('text=Take it');
-    await ann.waitForSelector('text="2 push"');
+    await ann.waitForSelector('.lp-count >> text="2 push"');
     await g.tablet.waitForSelector('text=Cat has helped');
     await ann.tap('text="End turn"');
     await bob.waitForSelector('text=/Your turn/');
@@ -107,7 +107,7 @@ test('a shape stays selected from uncovering it to pushing on it, through its ow
   const [ann] = g.phones;
   try {
     await ann.tap('text=Play all');
-    await ann.waitForSelector('text="3 light"');
+    await ann.waitForSelector('.lp-count >> text="3 light"');
     await ann.tap('.shape');
     await ann.tap('text="Uncover (2 light)"');
     await ann.tap('text="Hearth loses 1"');
@@ -163,7 +163,7 @@ test('the market, and a night that ends well', async () => {
   const [ann] = g.phones;
   try {
     await ann.tap('text=Play all');
-    await ann.waitForSelector('text="4 light"');
+    await ann.waitForSelector('.lp-count >> text="4 light"');
     assert.equal(await ann.locator('.lp-market .tool').count(), 5);
     // The first tap only says what it is.
     const card = ann.locator('.lp-market .tool:not(.off)').first();
