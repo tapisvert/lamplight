@@ -6,14 +6,17 @@ the house. It runs on the [tapis](https://github.com/tapisvert/tapis) engine.
 
 ![The lane on a tablet, between two phones with their hands](docs/screenshot.png)
 
-Shapes come out of the woods and walk down the lane in the fog, a step every
-turn. Nobody knows what they are. Light shows you one, for yourself or for
-everybody, and enough push drives it off. Some are friends. What reaches the
-door does its harm to the hearth, and when the hearth goes out the night has
-won. You win when the woods are empty and the lane is clear.
+Shapes come out of the woods in the fog, one every turn, and push the ones in
+front down the lane. Nobody knows what they are. Light shows you one, for
+yourself or for everybody, and enough push drives it off, bit by bit if need be.
+Some are friends. What is pushed onto the doorstep shows itself, and there is
+one turn left to deal with it before it does its harm to the hearth. When the
+hearth goes out the night has won. You win when the woods are empty and the
+lane is clear.
 
-A game lasts 5 to 15 rounds. Talk to each other: only you know what you have
-looked at.
+The shapes get worse as the night goes on, and somewhere in every night is one
+fox out of seven, each with a trick of its own. A game lasts 5 to 16 rounds.
+Talk to each other: only you know what you have looked at.
 
 ## Play
 
@@ -31,13 +34,15 @@ It prints a QR code and an address like `http://192.168.1.20:8080/`, and stops
 with Ctrl-C. Each player scans the code, or types the address into the phone's
 browser, and enters a name. When everybody is in, anyone taps Start. Everybody
 has to be on the same network as the computer. "How to play" in the menu has
-the rules.
+the rules, and tapping a card, or pointing at it with a mouse, says what it
+does.
 
 - On the tablet, open the address, then "Use this device as the table" in the
   menu. It works without one, too.
 - `npm start -- --night dark` is harder, and `--night moonless` harder again.
-- A phone that locks gets its hand back when the page is opened again. A
-  computer that is stopped in the middle goes on with the game at the next
+- A phone that locks gets its hand back when the page is opened again. One that
+  has forgotten its seat can ask for it, and the others let it in.
+- A computer that is stopped in the middle goes on with the game at the next
   `npm start`.
 
 ## The code

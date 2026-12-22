@@ -1,9 +1,11 @@
 import type { Table } from '@tapisvert/tapis';
 import { SHAPES, TOOLS } from '../src/cards.ts';
-import { LOOK, type State, UNCOVER } from '../src/game.ts';
+import { DOORSTEP, FEED, fuelOf, harmOf, LANE, LOOK, priceOf, type State, strengthOf, type Walker } from '../src/game.ts';
 
-// Plays every seat, sensibly but without looking ahead. Good enough to walk
-// through the whole game and to see whether it is too easy or too hard.
+// Plays every seat, sensibly but without looking ahead, and talks like people
+// at a table do: what one has looked at, all know. Good enough to walk through
+// the whole game and to see whether it is too easy or too hard. `clumsy` is how
+// often in a hundred it does something at random.
 export function step(table: Table<State>, tokens: string[], rnd: (n: number) => number, clumsy = 0): void {
   const s = table.store?.game as State;
   const secret = (id: string) => table.store?.secrets[id].value as string;
@@ -11,43 +13,73 @@ export function step(table: Table<State>, tokens: string[], rnd: (n: number) => 
     const r = table.act(tokens[seat], action, args as never);
     if (!r.accepted) throw new Error(`${action} ${JSON.stringify(args)}: ${r.error}`);
   };
+  // The face as far as anybody knows it, which is what they were shown.
+  const told = (w: Walker): string | null => w.face ?? (w.seen.length ? secret(s.looks[w.id][w.seen[0]]) : null);
+  const worth = (n: string): number => TOOLS[n].cost * 2 + TOOLS[n].light + TOOLS[n].push;
+  const slips = rnd(100) < clumsy;
+
   const open = s.flow.questions;
   if (open.length) {
     const q = open[rnd(open.length)];
     const pick = (): number[] => {
-      if (rnd(100) < clumsy) return Array.from({ length: q.min }, (_, i) => i);
-      const worth = (o: unknown): number => {
-        const id = typeof o === 'string' ? o : ((o as { hand?: string }).hand ?? '');
-        const n = typeof o === 'object' && (o as { discard?: string }).discard ? (o as { discard: string }).discard : secret(id);
-        return TOOLS[n].cost * 2 + TOOLS[n].light + TOOLS[n].push;
+      if (slips) return Array.from({ length: q.min }, (_, i) => i);
+      const card = (o: unknown): string => {
+        const f = o as { discard?: string; hand: string; played?: string };
+        return typeof o === 'string' ? secret(o) : f.discard ?? s.played.find((c) => c.id === f.played)?.name ?? secret(f.hand);
       };
-      if (q.kind === 'discard' || q.kind === 'burn') return [q.options.map((o, i) => [worth(o), i]).sort((a, b) => a[0] - b[0])[0][1]];
-      if (q.kind === 'hound') return [s.hearth > 4 ? 0 : 1];
-      if (q.kind === 'look') return [0];
-      if (q.kind === 'offer') return [0];
-      return [rnd(q.options.length)];
+      const cheapest = () => q.options.map((o, i) => [worth(card(o)), i]).sort((p, r) => p[0] - r[0])[0];
+      if (q.kind === 'discard') return [cheapest()[1]];
+      if (q.kind === 'burn') return cheapest()[0] <= 1 ? [cheapest()[1]] : [];
+      if (q.kind === 'hound') return [s.hearth > 5 ? 0 : 1];
+      if (q.kind === 'look') return [Math.max(0, q.options.findIndex((id) => !s.lane.find((w) => w.id === id)?.seen.length))];
+      return [0];
     };
     act(q.seat, 'answer', { id: q.id, picks: pick() });
     return;
   }
+
   const me = s.turn;
   if (s.players[me].hand.length) return act(me, 'play', s.players[me].hand[0]);
-  const near = [...s.lane].sort((a, b) => a.step - b.step);
-  const target = near.find((w) => w.face && SHAPES[w.face].strength <= s.push);
-  if (target) return act(me, 'push', target.id);
-  const short = near.find((w) => w.face && w.step <= 3 && SHAPES[w.face].strength > s.push);
-  if (short) {
-    for (const [seat, p] of s.players.entries()) {
-      if (seat === me || p.lent) continue;
-      const card = p.hand.find((id) => TOOLS[secret(id)].lend && TOOLS[secret(id)].push);
-      if (card) return act(seat, 'lend', card);
-    }
+  if (slips) return act(me, 'end');
+  const near = [...s.lane].sort((p, q) => p.step - q.step);
+  const left = (w: Walker) => strengthOf(w, w.face as string) - w.push;
+  const foes = near.filter((w) => w.face && !SHAPES[w.face].friend && !SHAPES[w.face].gift);
+  // What stands at the house counts by the harm it is about to do.
+  const urgent = foes.filter((w) => w.step === DOORSTEP).sort((p, q) => harmOf(q, q.face as string) - harmOf(p, p.face as string));
+  const lenders = s.players.flatMap((p, seat) => (seat === me || p.lent ? [] : p.hand.filter((id) => TOOLS[secret(id)].lend).map((id) => ({ seat, id, push: TOOLS[secret(id)].push, light: TOOLS[secret(id)].light }))));
+  const help = lenders.reduce((n, l) => n + l.push, 0);
+
+  const free = foes.find((w) => left(w) === 0) ?? [...urgent, ...foes].find((w) => left(w) <= s.push);
+  if (free) return act(me, 'push', free.id);
+  const saved = urgent.find((w) => left(w) <= s.push + help);
+  if (saved && lenders.some((l) => l.push)) {
+    const l = lenders.filter((x) => x.push).sort((p, q) => q.push - p.push)[0];
+    return act(l.seat, 'lend', l.id);
   }
+  const friend = near.find((w) => w.face && SHAPES[w.face].friend);
+  if (friend && s.light) return act(me, 'call', friend.id);
+
+  // Somebody known to be a friend, or something this turn's push would do for.
   const foggy = near.filter((w) => !w.face);
-  if (foggy[0] && foggy[0].step <= 3 && s.light >= UNCOVER) return act(me, 'uncover', foggy[0].id);
-  const buys = s.market.flatMap((n, i) => (n && TOOLS[n].cost <= s.light ? [i] : []));
-  if (buys.length) return act(me, 'buy', buys.sort((a, b) => TOOLS[s.market[b] as string].cost - TOOLS[s.market[a] as string].cost)[0]);
-  if (foggy[0] && s.light >= UNCOVER) return act(me, 'uncover', foggy[0].id);
-  if (foggy[0] && s.light >= LOOK && rnd(2)) return act(me, 'look', foggy[rnd(foggy.length)].id);
+  const wanted = foggy.find((w) => {
+    const f = told(w);
+    if (!f || priceOf(w, me) > s.light) return false;
+    if (SHAPES[f].friend) return true;
+    if (SHAPES[f].leaves) return SHAPES[f].harm > 1 ? w.step <= 1 : false;
+    return s.push > 0;
+  });
+  if (wanted) return act(me, 'uncover', wanted.id);
+  const deck = s.players[me].deck.length + s.players[me].discard.length;
+  const late = s.woods.length <= 3 * s.players.length;
+  const buys = s.market.flatMap((n, i) => (n && TOOLS[n].cost <= s.light ? [i] : [])).sort((p, q) => TOOLS[s.market[q] as string].cost - TOOLS[s.market[p] as string].cost);
+  const unknown = foggy.filter((w) => !w.seen.length);
+  const close = unknown[0] && (unknown[0].step <= 2 || (s.push > 0 && unknown[0].step < LANE));
+  if (close && s.light >= LOOK && (late || !buys.length || unknown[0].step <= 2 || s.push >= 2)) return act(me, 'look', unknown[0].id);
+  if (buys.length && !late) return act(me, 'buy', buys[0]);
+  const junk = fuelOf([], s.played, s.players[me].discard, me).find((f) => worth('played' in f ? (s.played.find((c) => c.id === f.played)?.name as string) : (f as { discard: string }).discard) <= 1);
+  if (junk && !s.fed && deck > 6 && s.light >= FEED && !late) return act(me, 'feed', junk);
+  if (unknown[0] && s.light >= LOOK) return act(me, 'look', unknown[0].id);
+  if (s.push && foes[0]) return act(me, 'push', ([...urgent].reverse()[0] ?? foes.sort((p, q) => left(p) - left(q))[0]).id);
+  if (buys.length) return act(me, 'buy', buys[0]);
   act(me, 'end');
 }
