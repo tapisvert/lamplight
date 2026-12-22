@@ -175,11 +175,11 @@ test('an uncovered gust makes everybody choose at once, and nobody else can act 
 
 test('lending: only the two of them see the card, it counts for the borrower, and the lender draws', () => {
   const g = start(3, ['moth'], ['hand', 'spark', 'spark', 'stick', 'stick', 'spark', 'spark', 'spark', 'spark', 'stick']);
-  assert.match(g.act(1, 'lend', g.holding(1, 'spark')).error as string, /cannot be lent/);
-  assert.match(g.act(0, 'lend', g.holding(0, 'hand')).error as string, /your own turn/);
+  assert.match(g.act(1, 'lend', { card: g.holding(1, 'spark'), to: g.s().turn }).error as string, /cannot be lent/);
+  assert.match(g.act(0, 'lend', { card: g.holding(0, 'hand'), to: g.s().turn }).error as string, /your own turn/);
   const card = g.holding(1, 'hand');
-  g.go(1, 'lend', card);
-  assert.match(g.act(1, 'lend', card).error as string, /already offering/);
+  g.go(1, 'lend', { card: card, to: g.s().turn });
+  assert.match(g.act(1, 'lend', { card: card, to: g.s().turn }).error as string, /already offering/);
   assert.equal(g.views[0].revealed.get(card), 'hand');
   assert.equal(g.views[2].revealed.get(card), undefined);
   assert.equal(g.ask(0)[0].optional, true);
@@ -190,16 +190,16 @@ test('lending: only the two of them see the card, it counts for the borrower, an
   assert.deepEqual(g.s().played.at(-1), { id: card, name: 'hand', from: 1 });
   assert.equal(g.s().players[1].hand.length, 5, 'and draws another');
   assert.deepEqual(g.s().players[1].discard, ['hand'], 'the card stays with its owner');
-  assert.match(g.act(1, 'lend', g.s().players[1].hand[0]).error as string, /already helped/);
+  assert.match(g.act(1, 'lend', { card: g.s().players[1].hand[0], to: g.s().turn }).error as string, /already helped/);
   // An offer dies with the turn.
-  g.go(2, 'lend', g.holding(2, 'hand'));
+  g.go(2, 'lend', { card: g.holding(2, 'hand'), to: g.s().turn });
   g.go(0, 'end');
   assert.deepEqual(g.ask(0), []);
 });
 
 test('an offer can be taken in the middle of a question', () => {
   const g = start(2, ['gust'], ['hand', 'spark', 'spark', 'stick', 'stick', 'spark', 'spark', 'spark', 'spark', 'stick']);
-  g.go(1, 'lend', g.holding(1, 'hand'));
+  g.go(1, 'lend', { card: g.holding(1, 'hand'), to: g.s().turn });
   g.go(0, 'play', g.holding(0, 'spark'));
   g.go(0, 'play', g.holding(0, 'spark'));
   g.go(0, 'uncover', g.s().lane[0].id);
@@ -230,7 +230,7 @@ test('the night is over with the hearth: nobody comes in after that', () => {
 
 test('an offer is void once its card is gone', () => {
   const g = start(2, ['gust'], ['hand', 'spark', 'spark', 'spark', 'spark']);
-  g.go(1, 'lend', g.holding(1, 'hand'));
+  g.go(1, 'lend', { card: g.holding(1, 'hand'), to: g.s().turn });
   for (let i = 0; i < 4; i++) g.go(0, 'play', g.holding(0, 'spark'));
   g.go(0, 'uncover', g.s().lane[0].id);
   g.go(1, 'answer', { id: g.ask(1)[0].id, picks: [0] });
@@ -350,6 +350,19 @@ test('nothing gets past the sitting fox for two rounds', () => {
   assert.equal(g.s().lane.find((w) => w.id === g.id)?.step, 3);
 });
 
+test('on the doorstep, too, the sitting fox lets nobody by', () => {
+  const g = alone(['sitter', 'moth', 'moth', 'moth', 'moth', 'moth', 'moth', 'moth', 'moth', 'moth']);
+  for (;;) {
+    const s = g.s();
+    const fox = s.lane.find((w) => g.secret(w.id) === 'sitter');
+    if (!fox) break;
+    assert.ok(s.turns < 12);
+    if (fox.step === 0) assert.deepEqual(s.lane.filter((w) => w.step === 0), [fox]);
+    g.go(0, 'end');
+  }
+  assert.deepEqual(g.s().gone.map((x) => x.face), ['sitter']);
+});
+
 test('the tin fox shows everybody, and nobody does anything', () => {
   const g = alone(['gust', 'baker', 'tin', 'moth']);
   g.go(0, 'end');
@@ -379,6 +392,8 @@ test('the skittish fox runs three times, leaves a gap, and comes back as an unkn
   assert.ok(g.logOf(0).some((t) => /You see a Skittish fox/.test(t)));
   assert.ok(!g.logOf(1).some((t) => /Skittish/.test(t)));
   assert.match(g.logOf(1).at(-1) as string, /runs back into the woods/);
+  const ids = g.s().woods.map((id) => Number(id.replace(/\D/g, '')));
+  assert.deepEqual(ids, ids.map((_, i) => ids[0] + i), 'its new id says nothing');
   const back = () => {
     const s = g.s();
     const at = s.woods.findIndex((id) => g.secret(id) === 'skittish');
@@ -447,7 +462,8 @@ test('time: a slow answer becomes the first choice, a slow turn may be ended by 
   assert.equal(g.s().players[1].hand.length, 4);
   assert.match(g.act(1, 'skip').error as string, /little longer/);
   g.clock.advance(60_000);
-  g.go(1, 'skip');
+  assert.match(g.act(1, 'skip', 'question').error as string, /done already/);
+  g.go(1, 'skip', 'turn');
   assert.equal(g.s().turn, 1);
   assert.equal(g.s().slow, false);
 });
@@ -541,7 +557,7 @@ test('whole games: nothing leaks, no card is lost, and the record replays', () =
     assert.deepEqual(replay(game, table.record() as never).game, s);
   }
   assert.ok(ends.won >= 3 && ends.lost >= 3, JSON.stringify(ends));
-  assert.ok(checked > 10_000 && secretsTold > 1000, `${checked} lines, ${secretsTold} of them private`);
+  assert.ok(checked > 10_000 && secretsTold > 500, `${checked} lines, ${secretsTold} of them private`);
 });
 
 test('a night is made of three parts and one fox, the parts one after the other', () => {

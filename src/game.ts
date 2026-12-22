@@ -188,10 +188,10 @@ export const strengthOf = (w: Pick<Walker, 'bitten'>, face: string) => SHAPES[fa
 export const harmOf = (w: Pick<Walker, 'bitten'>, face: string) => SHAPES[face].harm + (w.bitten && !SHAPES[face].friend ? BITE.harm : 0);
 
 // Frees a step by pushing on whoever stands there, and so on up to the first
-// gap. The doorstep has room for everybody. False when a sitting fox is in the
-// way; then nobody moves.
+// gap. The doorstep has room for more than one. False when a sitting fox is in
+// the way; then nobody moves.
 function makeRoom(s: State, step: number, arrived: Walker[]): boolean {
-  if (step === DOORSTEP) return true;
+  if (step === DOORSTEP) return !s.lane.some((x) => x.step === DOORSTEP && sitting(x));
   const w = s.lane.find((x) => x.step === step);
   if (!w) return true;
   if (sitting(w) || !makeRoom(s, step - 1, arrived)) return false;
@@ -256,8 +256,12 @@ function runsOff(s: State, w: Walker, ctx: Context): boolean {
   s.lane = s.lane.filter((x) => x !== w);
   forgetLooks(s, w.id, ctx);
   ctx.forget(w.id);
-  const [id] = ctx.hide([face]);
-  s.woods.splice(ctx.rng.int(s.woods.length + 1), 0, id);
+  // All of the woods get new ids, in the same order. A single new one would be
+  // the fox for everybody who watches the ids.
+  const faces = s.woods.map((id) => name(ctx, id));
+  s.woods.forEach((id) => ctx.forget(id));
+  faces.splice(ctx.rng.int(faces.length + 1), 0, face);
+  s.woods = ctx.hide(faces);
   note(s, 'It runs back into the woods.', { fx: [{ gone: w.id, to: 'woods' }] });
   return true;
 }
@@ -307,7 +311,7 @@ const handlers: flow.Handlers<State, Context> = {
     const arrived: Walker[] = [];
     for (const w of [...s.lane].sort((p, q) => p.step - q.step)) {
       if (sitting(w) || w.step === DOORSTEP) continue;
-      if (w.step > 1 && s.lane.some((x) => x.step === w.step - 1)) continue;
+      if (s.lane.some((x) => x.step === w.step - 1 && (x.step > DOORSTEP || sitting(x)))) continue;
       w.step--;
       if (w.step === DOORSTEP) arrived.push(w);
     }
@@ -326,7 +330,8 @@ const handlers: flow.Handlers<State, Context> = {
   doorstep(s, e, { first }) {
     const w = s.lane.find((x) => x.id === e.id);
     if (!w) return;
-    if (w.face) note(s, `${SHAPES[w.face].title} is on the doorstep.`, { cites: [{ id: w.id, name: w.face }] });
+    if (w.face && SHAPES[w.face].friend) first({ type: 'effect', id: w.id, face: w.face, late: true });
+    else if (w.face) note(s, `${SHAPES[w.face].title} is on the doorstep.`, { cites: [{ id: w.id, name: w.face }] });
     else first({ type: 'seen', id: w.id, dragged: true });
   },
   enter(s, e, { ctx }) {
@@ -338,12 +343,11 @@ const handlers: flow.Handlers<State, Context> = {
     if (shape.gift) {
       note(s, `${shape.title} comes in and lays ${shape.gift} on the hearth.`, { cites, fx: [{ gone: w.id, to: 'hearth' }] });
       warm(s, shape.gift);
-    } else if (shape.friend) note(s, `${shape.title} slips in, cold and unnoticed.`, { cites, fx: [{ gone: w.id }] });
-    else {
+    } else {
       note(s, `${shape.title} gets in: the hearth loses ${harmOf(w, face)}.`, { cites, fx: [{ gone: w.id, to: 'hearth' }] });
       hurt(s, harmOf(w, face));
     }
-    leave(s, w, shape.friend || shape.gift ? 'friend' : 'in', ctx);
+    leave(s, w, shape.gift ? 'friend' : 'in', ctx);
   },
   // A shape is uncovered, by somebody's light or on the doorstep.
   seen(s, e, { ctx, first }) {
@@ -626,7 +630,8 @@ function act(s: State, seat: number, action: string, args: Json, ctx: Context): 
   if (action === 'lend') {
     if (seat === s.turn) throw new GameError('it is your own turn');
     if (s.players[seat].lent) throw new GameError('you have already helped in this turn');
-    const card = args as string;
+    const { card, to } = (args ?? {}) as { card: string; to: number };
+    if (to !== s.turn) throw new GameError('their turn is over');
     if (!s.players[seat].hand.includes(card)) throw new GameError('that card is not in your hand');
     if (!TOOLS[name(ctx, card)].lend) throw new GameError('that card cannot be lent');
     if (s.flow.questions.some((q) => (q.about as { card?: string } | null)?.card === card)) throw new GameError('you are already offering it');
@@ -638,7 +643,9 @@ function act(s: State, seat: number, action: string, args: Json, ctx: Context): 
   }
   if (action === 'skip') {
     if (!s.slow) throw new GameError('give them a little longer');
-    if (flow.blocked(s.flow)) {
+    // It says which of the two it means, since the others may be faster.
+    if (args !== (flow.blocked(s.flow) ? 'question' : 'turn')) throw new GameError('that is done already');
+    if (args === 'question') {
       flow.giveUp(s.flow);
       ctx.clearDeadline('question'); // the next one gets its full time
     } else endTurn(s, ctx);

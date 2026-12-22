@@ -44,8 +44,8 @@ function aboutWalker(v: View, w: Walker): string {
   const more = [
     w.push ? `${w.push} push is on it already.` : '',
     w.loot ? `It holds a ${TOOLS[w.loot].title}, yours if you drive it off.` : '',
-    w.sits ? `It sits for ${plural(w.sits, 'more turn')}.` : '',
-    w.step === DOORSTEP ? (SHAPES[face].friend || w.sits ? '' : 'It gets in when this turn ends.') : '',
+    w.sits ? (w.sits > 1 ? `It sits for ${plural(w.sits - 1, 'more turn')} after this one.` : 'It gets up when this turn ends.') : '',
+    w.step === DOORSTEP && w.sits < 2 ? 'It gets in when this turn ends.' : '',
   ].filter(Boolean);
   return [aboutShape(face, w), ...more].join(' ') + bite + others;
 }
@@ -103,7 +103,7 @@ function shapeCard(v: View, w: Walker, o: CardProps = {}): HTMLElement {
     w.bitten && el('small', { class: 'bite' }, 'bitten'),
     !w.face && seen && el('small', { class: 'who' }, seen),
     w.loot && el('small', { class: 'loot' }, TOOLS[w.loot].title),
-    w.sits > 0 && el('small', { class: 'loot' }, `sits ${w.sits}`),
+    w.sits > 0 && el('small', { class: 'loot' }, w.sits > 1 ? `sits ${w.sits - 1}` : 'gets up'),
   );
 }
 
@@ -196,10 +196,19 @@ const woods = (g: TableScene) => (g.woods ? `${g.woods} in the woods` : 'The woo
 class Log {
   readonly node = el('div', { class: 'lp-log', role: 'log' });
   #n = 0;
+  #seat: number | null = null;
   #plays: string[] = []; // of the line at the end
   // The entries nobody has read yet.
   add(v: View) {
     const g = scene(v);
+    // Somebody else's eyes from here on: a player got their seat back.
+    const reread = v.seat !== this.#seat;
+    if (reread) {
+      this.#seat = v.seat;
+      this.#n = 0;
+      this.#plays = [];
+      this.node.replaceChildren();
+    }
     const fresh = merged(g.log, own(v)?.log).filter((e) => e.n > this.#n);
     for (const e of fresh) {
       this.#n = e.n;
@@ -213,7 +222,7 @@ class Log {
       this.#plays = [...(e.plays ?? [])];
       this.node.append(el('p', { class: `${e.head ? 'head' : ''}${own_ ? ' own' : ''}` }, say(e.text)));
     }
-    return fresh;
+    return reread ? [] : fresh;
   }
 }
 
@@ -473,7 +482,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log): (v: View) => voi
       else if (playing_ && !mine) {
         if (!TOOLS[face].lend) acts.push(button('It cannot be lent', () => {}, true));
         else if (me?.lent) acts.push(button('You have helped in this turn', () => {}, true));
-        else acts.push(button(`Offer it to ${nameOf(v, g.turn)}`, () => void send('lend', card, true)));
+        else acts.push(button(`Offer it to ${nameOf(v, g.turn)}`, () => void send('lend', { card, to: g.turn }, true)));
       }
     }
     if (tip) acts.push(button('Back', () => pick(picked), false, true));
@@ -483,14 +492,14 @@ function phone(box: HTMLElement, table: TableHandle, log: Log): (v: View) => voi
       else acts.push(button(`Burn a card (${FEED} light)`, () => ((feeding = true), again()), g.light < FEED, true));
       acts.push(button('End turn', () => void send('end'), false, !!h?.hand.length));
     } else if (seat !== null && g.slow && playing_ && !questions.length) {
-      acts.push(button(g.waiting.length ? 'Choose for them' : `End ${nameOf(v, g.turn)}'s turn`, () => void send('skip', null, true), false, true));
+      acts.push(button(g.waiting.length ? 'Choose for them' : `End ${nameOf(v, g.turn)}'s turn`, () => void send('skip', g.waiting.length ? 'question' : 'turn', true), false, true));
     }
 
     const others = g.waiting.filter((i) => i !== seat).map((i) => nameOf(v, i));
-    const door = g.lane.filter((x) => x.step === DOORSTEP && x.face && !SHAPES[x.face].friend && !SHAPES[x.face].gift && !x.sits);
+    const door = g.lane.filter((x) => x.step === DOORSTEP && x.face && !SHAPES[x.face].friend && !SHAPES[x.face].gift && x.sits < 2);
     const prompt = !playing_ || asked ? '' : others.length ? `Waiting for ${others.join(' and ')}.` : mine
       ? h?.hand.length ? `Your turn: play your cards for light and push. Tap anything to see what it does.` : door.length ? `${door.map((x) => SHAPES[x.face as string].title).join(' and ')} on the doorstep: it gets in when you end your turn.` : 'Tap a shape or a market card, or end your turn.'
-      : `${nameOf(v, g.turn)}'s turn. Tap a card that can be lent to offer it.`;
+      : `${nameOf(v, g.turn)}'s turn.${seat === null ? '' : ' Tap a card that can be lent to offer it.'}`;
 
     const scroll = box.scrollTop;
     box.replaceChildren(
@@ -575,7 +584,7 @@ export const help: GameModule['help'] = () =>
       el('li', {}, 'Play your cards for light and push. What is left in the pots at the end of your turn is lost.'),
       el('li', {}, `Light: ${LOOK} to look at a shape alone, ${UNCOVER} to uncover it for everybody, or ${UNCOVER_SEEN} if you have looked at it before. It also buys cards from the market, and once a turn ${FEED} light burns a card for good: from your hand, your discard pile, or one you have just played.`),
       el('li', {}, 'Push drives off what stands in the light. It stays on the shape, so a big one can be worn down by several players.'),
-      el('li', {}, 'Friends come in when you uncover them, bring something and warm the hearth. One that is dragged out onto the doorstep still brings it, but no warmth.'),
+      el('li', {}, `Friends come in when you uncover them, bring something and warm the hearth. One that is dragged out onto the doorstep still brings it, but no warmth. One that stands in the light already can be called in for ${CALL} light.`),
       el('li', {}, 'The shapes get worse as the night goes on. And there is one fox in every game, of several kinds. It may be anywhere, and nobody knows which it is.'),
       el('li', {}, 'Tell each other what you have seen. On somebody else\'s turn you may offer them one card marked "can lend", and draw another for it.'),
       el('li', {}, 'At the end of your turn you discard what is left and draw five.'),

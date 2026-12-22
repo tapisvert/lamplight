@@ -54,7 +54,7 @@ export function step(table: Table<State>, tokens: string[], rnd: (n: number) => 
   const saved = urgent.find((w) => left(w) <= s.push + help);
   if (saved && lenders.some((l) => l.push)) {
     const l = lenders.filter((x) => x.push).sort((p, q) => q.push - p.push)[0];
-    return act(l.seat, 'lend', l.id);
+    return act(l.seat, 'lend', { card: l.id, to: me });
   }
   const friend = near.find((w) => w.face && SHAPES[w.face].friend);
   if (friend && s.light) return act(me, 'call', friend.id);
