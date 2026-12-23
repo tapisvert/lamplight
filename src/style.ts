@@ -5,6 +5,18 @@ export const style = `
 .lamp { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 0 10px 8px; overflow-y: auto; }
 .lamp > * { flex: none; }
 .lp-left, .lp-talk, .lp-mine { display: contents; }
+/* The clock keeps its place when there is nothing to count, so nothing moves. */
+.lp-clock { position: sticky; top: 0; z-index: 5; height: 52px; box-sizing: border-box; background: #0b1e14; border-radius: 10px; padding: 3px 10px 0; display: grid; grid-template-rows: 18px 16px 10px; align-content: start; gap: 1px; overflow: hidden; }
+.lp-clock.off { visibility: hidden; }
+.lp-clock p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-clock .head { display: flex; justify-content: space-between; gap: 8px; font-weight: 800; font-size: .92rem; line-height: 18px; }
+.lp-clock .head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lp-clock .then { font-size: .8rem; line-height: 16px; color: var(--chalk-dim); }
+.lp-clock .track { background: #fff2; border-radius: 5px; overflow: hidden; margin-top: 1px; height: 9px; }
+.lp-clock .track i { display: block; height: 100%; background: var(--push); transition: width .25s linear; }
+.lp-clock.asking { box-shadow: inset 0 0 0 2px var(--light); }
+.lp-clock.asking .track i { background: var(--light); } .lp-clock.asking .then { color: var(--chalk); }
+.lp-clock.late { box-shadow: inset 0 0 0 2px var(--ember); }
 .lp-dim { color: var(--chalk-dim); font-size: .85rem; }
 .lamp small { font-weight: 600; }
 
@@ -91,9 +103,9 @@ div.shape, div.tool, div.pile { cursor: default; }
 .sky .ghost { width: 74px; box-shadow: 0 6px 20px #000a; }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .screen-player .lamp { display: grid; grid-template: "left talk" auto "left mine" 1fr / 1.15fr 1fr; align-items: start; gap: 6px 12px; padding-top: 6px; }
+  .screen-player .lamp { display: grid; grid-template: "clock clock" auto "left talk" auto "left mine" 1fr / 1.15fr 1fr; align-items: start; gap: 6px 12px; padding-top: 6px; }
   .screen-player .lp-left, .screen-player .lp-talk, .screen-player .lp-mine { display: grid; gap: 6px; }
-  .screen-player .lp-left { grid-area: left; position: sticky; top: 0; } .screen-player .lp-talk { grid-area: talk; } .screen-player .lp-mine { grid-area: mine; }
+  .screen-player .lp-clock { grid-area: clock; margin-right: 92px; } .screen-player .lp-left { grid-area: left; position: sticky; top: 52px; } .screen-player .lp-talk { grid-area: talk; } .screen-player .lp-mine { grid-area: mine; }
   .screen-player .lp-crew { padding-right: 86px; min-height: 44px; }
   .screen-player .lp-step { min-height: 90px; }
   .screen-player .tool { min-height: 62px; }
@@ -101,9 +113,9 @@ div.shape, div.tool, div.pile { cursor: default; }
 
 /* A computer, or a tablet held by one player: the log gets its own column. */
 @media (min-width: 900px) and (min-height: 501px) {
-  .lamp { display: grid; grid-template: "left talk" auto "mine talk" 1fr / minmax(0, 1.9fr) minmax(280px, 1fr); gap: 12px 18px; padding: 0 18px 14px; overflow: hidden; max-width: 1400px; width: 100%; margin: 0 auto; }
+  .lamp { display: grid; grid-template: "clock clock" auto "left talk" auto "mine talk" 1fr / minmax(0, 1.9fr) minmax(280px, 1fr); gap: 12px 18px; padding: 0 18px 14px; overflow: hidden; max-width: 1400px; width: 100%; margin: 0 auto; }
   .lp-left, .lp-talk, .lp-mine { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  .lp-left { grid-area: left; } .lp-talk { grid-area: talk; } .lp-mine { grid-area: mine; overflow-y: auto; padding: 3px; margin: -3px; }
+  .lp-clock { grid-area: clock; } .lp-left { grid-area: left; } .lp-talk { grid-area: talk; } .lp-mine { grid-area: mine; overflow-y: auto; padding: 3px; margin: -3px; }
   .lp-hearth { height: 34px; } .lp-hearth span { line-height: 34px; font-size: 1.1rem; } .lp-dim { font-size: .95rem; }
   .lp-lane { gap: 8px; height: clamp(170px, 27vh, 340px); } .lp-step { font-size: .9rem; padding: 6px; }
   .shape { font-size: 1rem; padding: 8px 4px; gap: 3px; } .shape svg { width: 48px; height: 48px; } .shape small { font-size: .8rem; } .sockets .pip { width: 13px; height: 13px; border-radius: 3px; } .sockets { gap: 3px; }
@@ -116,9 +128,12 @@ div.shape, div.tool, div.pile { cursor: default; }
 }
 
 .screen-table .lamp { padding: 0 20px 14px; }
-.screen-table .lamp { grid-template: "left talk" 1fr / minmax(0, 1.9fr) minmax(280px, 1fr); } .screen-table .lp-lane { height: auto; flex: 1; max-height: 420px; }
+.screen-table .lamp { grid-template: "clock clock" auto "left talk" 1fr / minmax(0, 1.9fr) minmax(280px, 1fr); } .screen-table .lp-lane { height: auto; flex: 1; max-height: 420px; }
 .screen-table .lp-talk .lp-log { background: #0002; border-radius: 10px; padding: 8px 12px; min-height: 120px; flex: 1; font-size: 1.05rem; }
 .screen-table .lp-played { flex: none; } .screen-table .lp-crew { justify-content: center; } .screen-table .lp-crew li { font-size: 1.15rem; padding: 6px 14px; }
 .screen-table .lp-step { font-size: 1rem; } .screen-table .shape { font-size: 1.05rem; }
+.screen-table .lp-clock { grid-area: clock; height: 96px; padding: 6px 18px 0; grid-template-rows: 36px 26px 24px; }
+.screen-table .lp-clock .head { font-size: 1.9rem; line-height: 36px; } .screen-table .lp-clock .then { font-size: 1.3rem; line-height: 26px; }
+.screen-table .lp-clock .track { height: 22px; border-radius: 11px; }
 .screen-table .lp-hearth { height: 40px; } .screen-table .lp-hearth span { line-height: 40px; font-size: 1.3rem; } .screen-table .lp-dim { font-size: 1.05rem; }
 `;

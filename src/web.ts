@@ -1,7 +1,8 @@
 import { el, type GameModule, type TableHandle, type View } from '@tapisvert/tapis/web';
 import { art } from './art.ts';
 import { BITE, SHAPES, TOOLS } from './cards.ts';
-import { CALL, DOORSTEP, type Exit, FEED, type Fuel, fuelOf, type Fx, type HandScene, harmOf, LANE, LOOK, priceOf, strengthOf, type TableScene, UNCOVER, UNCOVER_SEEN, type Walker } from './game.ts';
+import { Clock } from './clock.ts';
+import { CALL, DOORSTEP, type Exit, FEED, type Fuel, fuelOf, type Fx, type HandScene, harmOf, LANE, LOOK, priceOf, QUESTION_MS, strengthOf, type TableScene, TURN_MS, UNCOVER, UNCOVER_SEEN, type Walker } from './game.ts';
 import { merged, tell, tellPlays } from './log.ts';
 import { fly, glide, type Places, places } from './motion.ts';
 
@@ -302,14 +303,16 @@ export const mount: GameModule['mount'] = (root, table) => {
   const box = el('div', { class: 'lamp' });
   root.append(box);
   const log = new Log();
+  const clock = new Clock(table);
   const hint = hints(box, table.screen === 'table');
-  const paint = table.screen === 'table' ? (v: View) => drawTable(box, v, log) : phone(box, table, log);
+  const paint = table.screen === 'table' ? (v: View) => drawTable(box, v, log, clock.node) : phone(box, table, log, clock.node);
   let first = true;
   return {
     update(v) {
       const before = places(box);
       const fresh = log.add(v);
       paint(v);
+      clock.show(v);
       log.node.scrollTop = log.node.scrollHeight;
       const after = places(box);
       if (!first) {
@@ -322,9 +325,10 @@ export const mount: GameModule['mount'] = (root, table) => {
   };
 };
 
-function drawTable(box: HTMLElement, v: View, log: Log): void {
+function drawTable(box: HTMLElement, v: View, log: Log, clock: HTMLElement): void {
   const g = scene(v);
   box.replaceChildren(
+    clock,
     el(
       'div',
       { class: 'lp-left' },
@@ -345,7 +349,7 @@ const QUESTIONS: { [kind: string]: string } = {
   look: 'Which shape do you look at?',
 };
 
-function phone(box: HTMLElement, table: TableHandle, log: Log): (v: View) => void {
+function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElement): (v: View) => void {
   let picked = '';        // data-key of what the player has tapped
   let feeding = false;    // choosing a card for the fire
   let last: View | null = null;
@@ -503,6 +507,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log): (v: View) => voi
 
     const scroll = box.scrollTop;
     box.replaceChildren(
+      clock,
       el(
         'div',
         { class: 'lp-left' },
@@ -588,6 +593,7 @@ export const help: GameModule['help'] = () =>
       el('li', {}, 'The shapes get worse as the night goes on. And there is one fox in every game, of several kinds. It may be anywhere, and nobody knows which it is.'),
       el('li', {}, 'Tell each other what you have seen. On somebody else\'s turn you may offer them one card marked "can lend", and draw another for it.'),
       el('li', {}, 'At the end of your turn you discard what is left and draw five.'),
+      el('li', {}, `The bar at the top is the clock. A choice waits ${QUESTION_MS / 1000} seconds and then takes what the bar says. A turn has ${TURN_MS / 60_000} minutes, then the others may end it.`),
     ),
   );
 

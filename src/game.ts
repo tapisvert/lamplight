@@ -28,8 +28,8 @@ export const UNCOVER = 2;       // light to uncover it for everybody
 export const UNCOVER_SEEN = 1;  // the same, for somebody who has looked at it
 export const CALL = 1;          // light to call in a friend who already stands in the light
 export const FEED = 1;          // light to burn a card, once a turn
-const QUESTION_MS = 60_000;     // then the first choice is taken
-const TURN_MS = 120_000;        // then the others may end the turn
+export const QUESTION_MS = 60_000; // then the first choice is taken
+export const TURN_MS = 120_000;    // then the others may end the turn
 
 export interface Walker {
   id: string;                   // hidden card
@@ -106,6 +106,10 @@ export interface State {
   flow: flow.Flow;
 }
 
+// What a question does by itself when its time is up. It names no card and no
+// shape, so everybody may know it.
+export type Otherwise = 'hearth' | 'cards' | 'discard' | 'keep' | 'look';
+
 export interface TableScene {
   turn: number;
   round: number;
@@ -124,6 +128,7 @@ export interface TableScene {
   burnt: string[];
   players: { deck: number; hand: number; discard: string[]; lent: boolean }[];
   waiting: number[];
+  otherwise: Otherwise | null;  // what happens to those who do not answer in time
   slow: boolean;
   over: 'won' | 'lost' | null;
   log: Entry[];
@@ -132,7 +137,7 @@ export interface TableScene {
 export interface HandScene {
   hand: string[];               // ids; the names come with the opened secrets
   looks: { [walker: string]: string }; // under which id this player saw its face
-  questions: { id: number; kind: string; options: Json[]; min: number; max: number; about: Json; optional: boolean }[];
+  questions: { id: number; kind: string; options: Json[]; min: number; max: number; about: Json; optional: boolean; fallback: number[] }[];
   log: Entry[];                 // what only this player may know
 }
 
@@ -748,6 +753,14 @@ function makeWoods(ctx: Context, night: Night): string[] {
   return woods;
 }
 
+function otherwise(f: flow.Flow): Otherwise | null {
+  const q = f.questions.find((x) => x.then === null);
+  if (!q) return null;
+  if (q.kind === 'hound') return q.options[q.fallback[0]] as 'hearth' | 'cards';
+  if (q.kind === 'burn') return 'keep';
+  return q.kind as 'discard' | 'look';
+}
+
 // `order` lets a test say what comes out of the woods.
 export const lamplight = (night: Night = 'calm', order = (woods: string[]) => woods): Game<State> => ({
   id: 'lamplight',
@@ -814,6 +827,7 @@ export const lamplight = (night: Night = 'calm', order = (woods: string[]) => wo
       burnt: s.burnt,
       players: s.players.map((p) => ({ deck: p.deck.length, hand: p.hand.length, discard: p.discard, lent: p.lent })),
       waiting: flow.waitingFor(s.flow),
+      otherwise: otherwise(s.flow),
       slow: s.slow,
       over: s.over,
       log: readable(s, null),
@@ -822,7 +836,8 @@ export const lamplight = (night: Night = 'calm', order = (woods: string[]) => wo
   },
   localScene: (s, seat) => {
     const looks = Object.fromEntries(Object.entries(s.looks).flatMap(([w, by]) => (by[seat] ? [[w, by[seat]]] : [])));
-    return structuredClone({ hand: s.players[seat].hand, looks, questions: flow.questionsFor(s.flow, seat), log: readable(s, seat) }) as unknown as Json;
+    const questions = (flow.questionsFor(s.flow, seat) as { id: number }[]).map((q) => ({ ...q, fallback: s.flow.questions.find((x) => x.id === q.id)?.fallback }));
+    return structuredClone({ hand: s.players[seat].hand, looks, questions, log: readable(s, seat) }) as unknown as Json;
   },
   outcome(s) {
     if (!s.over) return null;
