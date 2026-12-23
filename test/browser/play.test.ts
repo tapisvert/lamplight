@@ -190,3 +190,39 @@ test('the market, and a night that ends well', async () => {
     await g.close();
   }
 });
+
+test('a question shows its clock to the whole table, also on a page that is loaded late', async () => {
+  const g = await sit(['Ann', 'Bob', 'Cat'], rigged(3, ['hound', 'moth', 'badger'], DECK));
+  const [ann, bob, cat] = g.phones;
+  const lane = (p: Page) => p.locator('.lp-lane').boundingBox().then((b) => b?.y);
+  const seconds = async (p: Page) => Number((await p.locator('.lp-clock .head span').innerText()).split(':').reduce((m, s) => String(Number(m) * 60 + Number(s))));
+  try {
+    await bob.waitForSelector('.lp-clock >> text="Ann\'s turn"');
+    assert.ok((await seconds(bob)) > 100);
+    // The phone on its side keeps its menu within reach.
+    await cat.tap('header button', { trial: true, timeout: 2000 });
+    await ann.tap('text=Play all');
+    await ann.waitForSelector('.lp-count >> text="4 light"');
+    await ann.tap('.shape');
+    const before = await Promise.all([g.tablet, bob].map(lane));
+    await ann.tap('text=/Uncover \\(/');
+    for (const p of [g.tablet, bob]) await p.waitForSelector('.lp-clock >> text="Ann is choosing"');
+    await ann.waitForSelector('.lp-clock >> text="Your choice"');
+    for (const p of [g.tablet, bob, ann]) assert.match(await p.locator('.lp-clock .then').innerText(), /No answer: the hearth loses 1\./);
+    assert.deepEqual(await Promise.all([g.tablet, bob].map(lane)), before, 'nothing jumps');
+    // Bob's clock is an hour out, and he loads the page late.
+    await bob.addInitScript(() => {
+      const real = Date.now;
+      Date.now = () => real() + 3_600_000;
+    });
+    await bob.waitForTimeout(4000);
+    await bob.reload();
+    await bob.waitForSelector('.lp-clock >> text="Ann is choosing"');
+    const left = await seconds(bob);
+    assert.ok(left > 40 && left <= 56, `${left} s left`);
+    const [bar, track] = await Promise.all(['.lp-clock .track i', '.lp-clock .track'].map((s) => bob.locator(s).boundingBox()));
+    assert.ok(bar && track && bar.width / track.width < 0.94 && bar.width / track.width > 0.6);
+  } finally {
+    await g.close();
+  }
+});

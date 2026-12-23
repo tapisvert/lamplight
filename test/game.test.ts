@@ -585,3 +585,22 @@ test('a night is made of three parts and one fox, the parts one after the other'
   const push = Object.values(TOOLS).filter((t) => !t.cost).reduce((n, t) => n + t.copies * t.push, 0);
   for (const x of Object.values(SHAPES)) if (x.part === 'early' || x.part === 'fox') assert.ok(x.strength <= push / 2, x.title);
 });
+
+test('a question says what happens if nobody answers, how long is left, and nothing about the cards', () => {
+  const g = start(3, ['gust', 'moth', 'badger'], ['hand', 'spark', 'spark', 'spark', 'spark', 'stick', 'spark', 'spark', 'stick', 'stick']);
+  const seat = g.s().turn;
+  g.playAll(seat);
+  g.go(seat, 'uncover', g.s().lane[0].id);
+  g.clock.advance(25_000);
+  const late = new ViewTracker();
+  g.table.watch('', (u) => late.apply(u));
+  const scene = late.view.global as unknown as TableScene;
+  assert.equal(scene.otherwise, 'discard');
+  assert.equal(late.view.local, null);
+  assert.equal((late.view.deadlines.find((d) => d.id === 'question') as { at: number }).at - late.view.now, 35_000);
+  for (const p of g.s().players) for (const id of p.hand) assert.ok(!JSON.stringify(scene).includes(`"${id}"`), 'a card in hand is named');
+  const asked = scene.waiting[0];
+  assert.deepEqual((g.views[asked].local as unknown as HandScene).questions[0].fallback, [0]);
+  g.clock.advance(35_000);
+  assert.equal((late.view.global as unknown as TableScene).otherwise, null);
+});
