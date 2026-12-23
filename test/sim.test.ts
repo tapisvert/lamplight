@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Rng, type RngState, Table, ViewTracker } from '@tapisvert/tapis';
 import habits from '../lab/habits.ts';
 import { openNight } from '../lab/night.ts';
-import { type Rnd, seeded, Sim } from '../lab/sim.ts';
+import { dealShapes, type Rnd, seeded, Sim } from '../lab/sim.ts';
 import { SHAPES } from '../src/cards.ts';
 import { lamplight, type Night, type State, type TableScene } from '../src/game.ts';
 
@@ -133,6 +133,24 @@ test('the deals are as likely as what is really there', () => {
     assert.ok(Math.abs(said - was) < margin, `${key}: said ${said.toFixed(3)}, was ${was.toFixed(3)}, ${b.n} times`);
   }
   assert.ok(bins.size > 8);
+});
+
+test('two wisps leave few ways to have come out of the woods, and one is always found', () => {
+  // Moonless, 20 of 21 are out. The moths and the magpie are the 2nd to the
+  // 4th, the shade and the storm the 11th and the 12th.
+  const first = [3, 4, 6, 8];
+  const both = [...first, 9, 10, 11, 12];
+  const gone = (['baker 1', 'boar 5', 'wisp 7', 'moth 2', 'hound 14', 'hound 13'].map((x) => [x.split(' ')[0], [Number(x.split(' ')[1])]]) as [string, number[]][])
+    .concat(['moth', 'echo', 'wisp'].map((f) => [f, first]), ['magpie', 'echo', 'storm', 'shade', 'echo'].map((f) => [f, both]))
+    .map(([face, came]) => ({ id: '', face, how: 'driven', came }));
+  const lane = ['bear', null, null, null, null, null].map((face, i) => ({ id: `w${i}`, face, came: [15 + i] }));
+  const g = { night: 'moonless', out: 20, woods: 1, gone, ran: [], lane } as unknown as TableScene;
+  const rnd = seeded('two wisps');
+  for (let i = 0; i < 2000; i++) {
+    const { lane: faces, woods } = dealShapes(g, { w1: 'wolf', w2: 'sitter', w4: 'shade' }, rnd);
+    assert.deepEqual([faces[0], faces[1], faces[2], faces[4]], ['bear', 'wolf', 'sitter', 'shade']);
+    for (const n of [faces[3], faces[5], ...woods]) assert.equal(SHAPES[n].part, 'deep');
+  }
 });
 
 test('with the real cards and the real luck, a simulated game goes like the one at the table', () => {

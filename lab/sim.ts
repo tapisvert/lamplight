@@ -345,27 +345,43 @@ function deal(view: View, rnd: Rnd): { state: State; faces: Map<string, string> 
 // says which part it is from, but for the fox: it may be anywhere, and it moves
 // everybody after it back by one. So first the fox gets a place, as likely as
 // what has been seen makes it, and then the rest is dealt part by part.
-function dealShapes(g: TableScene, told: { [walker: string]: string }, rnd: Rnd): { lane: string[]; woods: string[]; lie: string | null } {
+export function dealShapes(g: TableScene, told: { [walker: string]: string }, rnd: Rnd): { lane: string[]; woods: string[]; lie: string | null } {
   const [early, late, deep] = NIGHTS[g.night].woods[0];
   const parts = [early, late, deep].flatMap((n, i) => new Array<Part>(n).fill(PARTS[i]));
   const total = g.out + g.woods;
   const isFox = (n: string | null | undefined) => !!n && SHAPES[n].part === 'fox';
 
-  for (let attempt = 0; attempt < 1000; attempt++) {
+  // Where a card may have come out, as far as its part of the woods goes. The
+  // fox and every time it ran make the number later than the place, by one each.
+  const wide = (all: number[], face: string | null, honest: boolean) =>
+    !face || !honest || isFox(face) ? all : all.filter((n) => parts.slice(Math.max(0, n - 2 - g.ran.length), n).includes(SHAPES[face].part));
+  // Some places are certain, unless a wisp stirred the lane.
+  const stirred = [...g.ran, ...g.gone.map((x) => x.came), ...g.lane.map((w) => w.came)].some((c) => c.length > 1);
+  const open = g.gone.length + g.lane.filter((w) => w.face).length;
+  const foxSeen = [...g.gone.map((x) => x.face), ...g.lane.map((w) => w.face ?? told[w.id])].some(isFox);
+
+  for (let attempt = 0; attempt < 100000; attempt++) {
     // Who came when. After a wisp that is open among the ones it stirred.
     const came = new Map<number, { face: string | null; lane: number; ran: boolean }>();
+    let fair = 1;
+    const before: number[][] = [];
     const place = (which: number[], what: { face: string | null; lane: number; ran: boolean }) => {
       const free = which.filter((n) => !came.has(n));
       if (!free.length) return false;
+      // The more choice there was, the less likely this one way came up. Kept
+      // that often in the end, every way is as likely as the next. The choice
+      // is never wider than what the ones before must have left.
+      fair *= free.length / (which.length - before.filter((b) => b.every((n) => which.includes(n))).length);
+      before.push(which);
       came.set(free[free.length > 1 ? rnd(free.length) : 0], what);
       return true;
     };
     const everybody = [
       ...g.ran.map((c) => ({ c, what: { face: null, lane: -1, ran: true } })),
-      ...g.gone.map((x) => ({ c: x.came, what: { face: x.face, lane: -1, ran: false } })),
-      ...g.lane.map((w, i) => ({ c: w.came, what: { face: w.face ?? told[w.id] ?? null, lane: i, ran: false } })),
+      ...g.gone.map((x) => ({ c: wide(x.came, x.face, true), what: { face: x.face, lane: -1, ran: false } })),
+      ...g.lane.map((w, i) => ({ c: wide(w.came, w.face ?? told[w.id] ?? null, !!w.face || !LIES.includes(told[w.id])), what: { face: w.face ?? told[w.id] ?? null, lane: i, ran: false } })),
     ];
-    // Those with one number first, or somebody else might take it.
+    // Those with the fewest places first, or somebody else might take them.
     if (!shuffle(everybody, rnd).sort((p, q) => p.c.length - q.c.length).every((x) => place(x.c, x.what))) continue;
 
     // Where may the fox be? Weights, all relative to an honest card there.
@@ -395,6 +411,11 @@ function dealShapes(g: TableScene, told: { [walker: string]: string }, rnd: Rnd)
     const fits = spots.filter(({ at }) => [...came].every(([n, x]) => n === at || x.ran || !x.face || SHAPES[x.face].part === partAt(n, at)));
     const sum = fits.reduce((n, x) => n + x.weight, 0);
     if (!sum) continue;
+    if (stirred) {
+      // A way that leaves the fox more places stands for more nights.
+      const most = foxSeen ? 1 : total - open;
+      if (rnd(1 << 30) / (1 << 30) >= (fair * sum) / most) continue;
+    }
     let roll = (rnd(1 << 30) / (1 << 30)) * sum;
     const spot = fits.find((x) => (roll -= x.weight) < 0) ?? fits[fits.length - 1];
     const known = came.get(spot.at);
