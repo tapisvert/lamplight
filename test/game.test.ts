@@ -410,10 +410,10 @@ test('the skittish fox runs three times, leaves a gap, and comes back as an unkn
   };
   const second = back();
   g.go(g.s().turn, 'uncover', second);
-  assert.equal(g.s().runs, 2);
+  assert.equal(g.s().ran.length, 2);
   const third = back();
   g.go(g.s().turn, 'look', third);
-  assert.equal(g.s().runs, 3);
+  assert.equal(g.s().ran.length, 3);
   const last = back();
   g.go(g.s().turn, 'uncover', last);
   assert.equal(g.s().lane[0].face, 'skittish', 'now it stays');

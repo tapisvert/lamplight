@@ -40,6 +40,7 @@ export interface Walker {
   sits: number;                 // turns it will not move for
   loot: string | null;          // a market card it holds
   bitten: boolean;              // by the rabid fox
+  came: number[];               // it was the 1st, 2nd... to step out; one of several after a wisp
 }
 
 interface Player {
@@ -89,11 +90,12 @@ export interface State {
   turns: number;                // begun so far
   hearth: number;
   woods: string[];              // hidden, next first
+  out: number;                  // how many have stepped out
   lane: Walker[];
   looks: { [walker: string]: { [seat: string]: string } }; // the hidden copy each of them was shown
   lie: string | null;           // what the lying fox passes itself off as
-  runs: number;                 // how often the skittish one has run
-  gone: { id: string; face: string; how: Exit }[];
+  gone: { id: string; face: string; how: Exit; came: number[] }[];
+  ran: number[][];              // the same for each time the skittish fox ran
   market: (string | null)[];    // names
   supply: string[];             // hidden
   light: number;
@@ -119,8 +121,10 @@ export interface TableScene {
   hearth: number;
   hearthMax: number;
   woods: number;
+  out: number;
   lane: Walker[];
-  gone: { id: string; face: string; how: Exit }[];
+  gone: { id: string; face: string; how: Exit; came: number[] }[];
+  ran: number[][];              // the same for each time the skittish fox ran
   market: (string | null)[];
   supply: number;
   light: number;
@@ -131,6 +135,7 @@ export interface TableScene {
   players: { deck: number; hand: number; discard: string[]; lent: boolean }[];
   waiting: number[];
   otherwise: Otherwise | null;  // what happens to those who do not answer in time
+  pending: { effect: flow.Effect; step: number; waiting: number[] }[]; // still to happen, the last one first
   slow: boolean;
   over: 'won' | 'lost' | null;
   log: Entry[];
@@ -232,7 +237,7 @@ function forgetLooks(s: State, id: string, ctx: Context): void {
 
 function leave(s: State, w: Walker, how: Exit, ctx: Context): void {
   s.lane = s.lane.filter((x) => x !== w);
-  s.gone.push({ id: w.id, face: w.face ?? name(ctx, w.id), how });
+  s.gone.push({ id: w.id, face: w.face ?? name(ctx, w.id), how, came: w.came });
   forgetLooks(s, w.id, ctx);
   ctx.forget(w.id);
 }
@@ -266,8 +271,8 @@ function lookAt(s: State, w: Walker, seat: number, ctx: Context, fx?: Fx[]): voi
 // another time, and its place in the lane stays empty.
 function runsOff(s: State, w: Walker, ctx: Context): boolean {
   const face = name(ctx, w.id);
-  if (s.runs >= (SHAPES[face].runs ?? 0)) return false;
-  s.runs++;
+  if (s.ran.length >= (SHAPES[face].runs ?? 0)) return false;
+  s.ran.push(w.came);
   s.lane = s.lane.filter((x) => x !== w);
   forgetLooks(s, w.id, ctx);
   ctx.forget(w.id);
@@ -337,7 +342,7 @@ const handlers: flow.Handlers<State, Context> = {
     if (!s.woods.length) return;
     const arrived: Walker[] = [];
     if (!makeRoom(s, LANE, arrived)) return note(s, 'The sitting fox is in the way, so nothing comes out of the woods.', { cites: s.lane.filter(sitting).map((w) => ({ id: w.id, name: w.face as string })) });
-    s.lane.push({ id: s.woods.shift() as string, step: LANE, face: null, seen: [], push: 0, sits: 0, loot: null, bitten: false });
+    s.lane.push({ id: s.woods.shift() as string, step: LANE, face: null, seen: [], push: 0, sits: 0, loot: null, bitten: false, came: [++s.out] });
     note(s, 'A shape steps out of the woods.');
     first(...arrivals(arrived));
   },
@@ -417,7 +422,8 @@ const handlers: flow.Handlers<State, Context> = {
       ctx.forget(w.id);
     }
     const ids = ctx.hide(cards.map((c) => c.face));
-    foggy.forEach((w, i) => Object.assign(w, { id: ids[i], seen: [], bitten: cards[i].bitten }));
+    const came = [...new Set(foggy.flatMap((w) => w.came))].sort((p, q) => p - q);
+    foggy.forEach((w, i) => Object.assign(w, { id: ids[i], seen: [], bitten: cards[i].bitten, came }));
   },
   'see.gust': (_s, _e, { first }) => first({ type: 'discard', whose: 'all', cause: 'gust' }),
   'see.boar'(s, e, { first }) {
@@ -803,8 +809,9 @@ export const lamplight = (night: Night = 'calm', order = (woods: string[]) => wo
       lane: [],
       looks: {},
       lie: null,
-      runs: 0,
       gone: [],
+      ran: [],
+      out: 0,
       market: [],
       supply: ctx.hide(ctx.rng.shuffle(copies(TOOLS, (n) => TOOLS[n].cost > 0))),
       light: 0,
@@ -840,8 +847,11 @@ export const lamplight = (night: Night = 'calm', order = (woods: string[]) => wo
       hearth: s.hearth,
       hearthMax: NIGHTS[s.night].hearth,
       woods: s.woods.length,
+      out: s.out,
       lane: s.lane,
       gone: s.gone,
+      ran: s.ran,
+      pending: s.flow.stack.map(({ effect, step, waiting }) => ({ effect, step, waiting })),
       market: s.market,
       supply: s.supply.length,
       light: s.light,
