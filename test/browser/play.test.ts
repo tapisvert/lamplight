@@ -193,8 +193,14 @@ test('the market, and a night that ends well', async () => {
     await ann.tap('text=/Drive it off/');
     await ann.waitForSelector('text=/You all win/');
     await g.tablet.waitForSelector('text=/You all win/');
-    await ann.tap('text=Play again');
+    // Back to the lobby, where another night is chosen.
+    await ann.tap('text=Back to the lobby');
+    await g.tablet.waitForSelector('text=Scan to play');
+    await ann.tap('[role=radio] >> text="Moonless"');
+    await g.tablet.waitForSelector('.option >> text="Moonless"');
+    await ann.tap('.start');
     await ann.waitForSelector('[data-shape=fog]');
+    assert.equal(g.state().night, 'moonless');
   } finally {
     await g.close();
   }

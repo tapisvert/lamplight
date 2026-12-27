@@ -33,6 +33,7 @@ function start(seats: number, woods: string[], deck?: string[], more = true) {
   let i = 0;
   const table = new Table(game, { seats, clock, entropy: (n) => (i++).toString(16).padStart(n * 2, '0') });
   const tokens = Array.from({ length: seats }, (_, k) => table.join(`p${k}`).token);
+  table.act(tokens[0], 'tapis.start', null);
   const s = () => table.store?.game as State;
   const secret = (id: string) => table.store?.secrets[id].value as string;
   const act = (seat: number, action: string, args: unknown = null) => table.act(tokens[seat], action, args as never);
@@ -515,6 +516,7 @@ test('whole games: nothing leaks, no card is lost, and the record replays', () =
     const entropy = (bytes: number) => Array.from({ length: bytes }, () => rnd(256).toString(16).padStart(2, '0')).join('');
     const table = new Table(game, { seats, clock: new Clock(), entropy });
     const tokens = Array.from({ length: seats }, (_, k) => table.join(`p${k}`).token);
+    table.act(tokens[0], 'tapis.start', null);
     const spectator = new ViewTracker();
     table.watch('', (u) => void spectator.apply(u));
     const players = tokens.map((t) => {
@@ -607,4 +609,17 @@ test('a question says what happens if nobody answers, how long is left, and noth
   assert.deepEqual((g.views[asked].local as unknown as HandScene).questions[0].fallback, [0]);
   g.clock.advance(35_000);
   assert.equal((late.view.global as unknown as TableScene).otherwise, null);
+});
+
+test('the night is chosen in the lobby, and the host names the one it starts with', () => {
+  const table = new Table(lamplight('dark'), { seats: 5, clock: new Clock() });
+  const a = table.join('Ann').token;
+  const night = () => (table.act(a, 'tapis.start', null), (table.store?.game as State));
+  assert.deepEqual([night().night, night().hearth], ['dark', NIGHTS.dark.hearth]);
+  const s = night();
+  s.over = 'lost';
+  assert.ok(table.act(a, 'end', null).accepted);
+  assert.ok(table.act(a, 'tapis.lobby', null).accepted);
+  assert.ok(table.act(a, 'tapis.option', { id: 'night', value: 'moonless' }).accepted);
+  assert.deepEqual([night().night, night().hearth, night().woods.length], ['moonless', NIGHTS.moonless.hearth, woodsSize(1, 'moonless') - 1]);
 });
