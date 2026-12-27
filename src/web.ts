@@ -2,7 +2,7 @@ import { el, type GameModule, type TableHandle, type View } from '@tapisvert/tap
 import { art } from './art.ts';
 import { BITE, SHAPES, TOOLS } from './cards.ts';
 import { Clock } from './clock.ts';
-import { CALL, DOORSTEP, type Exit, FEED, type Fuel, fuelOf, type Fx, type HandScene, harmOf, LANE, LOOK, priceOf, QUESTION_MS, strengthOf, type TableScene, TURN_MS, UNCOVER, UNCOVER_SEEN, type Walker } from './game.ts';
+import { CALL, DOORSTEP, type Exit, FEED, type Fuel, fuelOf, type Fx, type Given, type HandScene, harmOf, LANE, LOOK, priceOf, QUESTION_MS, strengthOf, type TableScene, TURN_MS, UNCOVER, UNCOVER_SEEN, type Walker } from './game.ts';
 import { merged, tell, tellPlays } from './log.ts';
 import { fly, glide, type Places, places } from './motion.ts';
 
@@ -349,10 +349,26 @@ const QUESTIONS: { [kind: string]: string } = {
   look: 'Which shape do you look at?',
 };
 
+// The card in hand that an answer has given away.
+const goes = (x: Given) => (x.kind === 'discard' ? x.pick : x.kind === 'burn' ? (x.pick as { hand?: string } | null)?.hand : undefined);
+
+function saying(v: View, g: TableScene, x: Given): string {
+  if (x.kind === 'look') {
+    const w = g.lane.find((y) => y.id === x.pick);
+    return w ? `You look at the one ${w.step === LANE ? 'by the woods' : `${where(w.step)} away`}.` : '';
+  }
+  if (x.pick === null) return 'You keep them all.';
+  const f = x.pick as Fuel;
+  const name = typeof x.pick === 'string' ? known(v, x.pick) : 'hand' in f ? known(v, f.hand) : 'played' in f ? g.played.find((c) => c.id === f.played)?.name : f.discard;
+  return name ? `You ${x.kind} ${TOOLS[name].title}.` : '';
+}
+
 function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElement): (v: View) => void {
   let picked = '';        // data-key of what the player has tapped
   let feeding = false;    // choosing a card for the fire
   let last: View | null = null;
+  let tapped: Element | null = null;
+  box.addEventListener('click', (e) => (tapped = (e.target as Element).closest('button')), true);
   const again = () => last && draw(last);
   const pick = (key: string) => {
     picked = picked === key ? '' : key;
@@ -360,6 +376,9 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     again();
   };
   const send = async (action: string, args: unknown = null, any = false) => {
+    // The table answers in its own time; that the tap counted shows at once.
+    tapped?.classList.add('sent');
+    tapped = null;
     // One goes on with the same shape: from looking to uncovering to pushing.
     if (!['look', 'uncover', 'push', 'answer'].includes(action)) picked = '';
     feeding = false;
@@ -500,8 +519,9 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     }
 
     const others = g.waiting.filter((i) => i !== seat).map((i) => nameOf(v, i));
+    const given = h?.given;
     const door = g.lane.filter((x) => x.step === DOORSTEP && x.face && !SHAPES[x.face].friend && !SHAPES[x.face].gift && x.sits < 2);
-    const prompt = !playing_ || asked ? '' : others.length ? `Waiting for ${others.join(' and ')}.` : mine
+    const prompt = !playing_ || asked ? '' : others.length ? `${given ? `${saying(v, g, given)} ` : ''}Waiting for ${others.join(' and ')}.` : mine
       ? h?.hand.length ? `Your turn: play your cards for light and push. Tap anything to see what it does.` : door.length ? `${door.map((x) => SHAPES[x.face as string].title).join(' and ')} on the doorstep: it gets in when you end your turn.` : 'Tap a shape or a market card, or end your turn.'
       : `${nameOf(v, g.turn)}'s turn.${seat === null ? '' : ' Tap a card that can be lent to offer it.'}`;
 
@@ -533,7 +553,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
         el('div', { class: 'lp-hand', hidden: feeding || questions.some((q) => q.kind === 'discard' || q.kind === 'burn') }, ...(h?.hand ?? []).map((id) => {
           const key = `card ${id}`;
           // The first tap says what it does, the second plays it.
-          return toolCard(known(v, id) ?? null, { key, cls: key === picked ? 'picked' : '', onclick: () => (free && picked === key ? void send('play', id) : pick(key)) });
+          return toolCard(known(v, id) ?? null, { key, cls: `${key === picked ? 'picked' : ''}${given && goes(given) === id ? ' going' : ''}`, onclick: () => (free && picked === key ? void send('play', id) : pick(key)) });
         })),
         el(
           'div',
