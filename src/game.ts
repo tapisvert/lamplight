@@ -69,6 +69,7 @@ export interface Fx {
   gone?: string;                // a shape that left
   card?: string;                // a tool that goes somewhere
   to?: string;
+  why?: string;                 // written on the card that leaves
 }
 
 interface Kept extends Entry {
@@ -378,7 +379,7 @@ const handlers: flow.Handlers<State, Context> = {
     const face = e.face as string;
     const shape = SHAPES[face];
     if (shape.friend) {
-      if (e.late) note(s, `${shape.title} was out there too long to warm the hearth.`, { cites: [{ id: w.id, name: face }], fx: [{ gone: w.id }] });
+      if (e.late) note(s, `${shape.title} was out there too long to warm the hearth.`, { cites: [{ id: w.id, name: face }], fx: [{ gone: w.id, why: 'Too late to warm the hearth' }] });
       else {
         note(s, 'A friend comes in and warms the hearth by 1.', { fx: [{ gone: w.id, to: 'hearth' }] });
         warm(s);
@@ -774,22 +775,31 @@ function otherwise(f: flow.Flow): Otherwise | null {
   return q.kind as 'discard' | 'look';
 }
 
-// `order` lets a test say what comes out of the woods.
+const CHOICES: { [night in Night]: string } = {
+  calm: 'The hearth starts at 11. Good for a first game.',
+  dark: 'The hearth starts at 10, and two shapes come at once more often.',
+  moonless: 'The hearth starts at 9, and there are more of the worst shapes.',
+};
+
+// The players choose the night in the lobby, and `night` is what is chosen
+// until they do. `order` lets a test say what comes out of the woods.
 export const lamplight = (night: Night = 'calm', order = (woods: string[]) => woods): Game<State> => ({
   id: 'lamplight',
   version: '3',
   minSeats: 1,
   maxSeats: 5,
+  options: [{ id: 'night', title: 'The night', preset: night, choices: Object.entries(CHOICES).map(([value, text]) => ({ value, title: value[0].toUpperCase() + value.slice(1), text })) }],
   setup(ctx) {
+    const chosen = ctx.options.night as Night;
     const start = copies(TOOLS, (n) => TOOLS[n].cost === 0);
     const s: State = {
       players: Array.from({ length: ctx.seats }, () => ({ deck: ctx.hide(ctx.rng.shuffle([...start])), hand: [], discard: [], lent: false })),
       turn: (ctx.gameNumber - 1) % ctx.seats,
       round: 1,
-      night,
+      night: chosen,
       turns: 0,
-      hearth: NIGHTS[night].hearth,
-      woods: ctx.hide(order(makeWoods(ctx, night))),
+      hearth: NIGHTS[chosen].hearth,
+      woods: ctx.hide(order(makeWoods(ctx, chosen))),
       lane: [],
       looks: {},
       lie: null,

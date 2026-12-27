@@ -41,7 +41,7 @@ function aboutWalker(v: View, w: Walker): string {
   const seen = w.seen.filter((s) => s !== v.seat).map((s) => nameOf(v, s));
   const others = seen.length && !w.face ? ` ${seen.join(' and ')} looked at it.` : '';
   const bite = w.bitten ? ` It was bitten: ${BITE.strength} more push, ${BITE.harm} more harm.` : '';
-  if (!face) return `Nobody knows what it is until it is uncovered, or stands on the doorstep. ${LOOK} light to look alone, ${UNCOVER} to uncover it, ${UNCOVER_SEEN} if you have looked before.${bite}${others}`;
+  if (!face) return `Nobody knows what it is until it is uncovered, or stands on the doorstep. ${LOOK} light to look alone, ${UNCOVER} to uncover it, ${UNCOVER_SEEN} if you have looked before.${w.step === 1 ? ' If it is a friend, it brings no warmth from the doorstep any more.' : ''}${bite}${others}`;
   const more = [
     w.push ? `${w.push} push is on it already.` : '',
     w.loot ? `It holds a ${TOOLS[w.loot].title}, yours if you drive it off.` : '',
@@ -256,7 +256,7 @@ function animate(v: View, box: HTMLElement, before: Places, after: Places, fx: F
       const face = scene(v).gone.find((x) => x.id === f.gone)?.face;
       if (f.to === 'woods') fly(el('div', { class: 'shape ghost' }, art('fox') as unknown as HTMLElement), at(`shape ${f.gone}`), after.get('woods'), { delay, pause: 500 });
       // Long enough to read a card that nobody had seen before.
-      if (face) fly(shapeFace(face, 'up ghost'), at(`shape ${f.gone}`), after.get('gone'), { delay, pause: 1100, shrink: 0.4 });
+      if (face) fly(shapeFace(face, 'up ghost', f.why ? el('small', { class: 'bite' }, f.why) : null), at(`shape ${f.gone}`), after.get('gone') ?? at(`shape ${f.gone}`), { delay, pause: f.why ? 2600 : 1100, shrink: 0.4 });
     }
     if (f.to === 'hearth') box.querySelector('.lp-hearth')?.animate([{ filter: 'none' }, { filter: 'brightness(1.8)' }, { filter: 'none' }], { duration: 700, delay });
     delay += 180;
@@ -538,7 +538,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
       else if (playing_ && !mine) {
         if (!TOOLS[face].lend) acts.push(button('It cannot be lent', () => {}, true));
         else if (me?.lent) acts.push(button('You have helped in this turn', () => {}, true));
-        else acts.push(button(`Offer it to ${nameOf(v, g.turn)}`, () => void send('lend', { card, to: g.turn }, true)));
+        else acts.push(button(`Offer it to ${nameOf(v, g.turn)}, draw another`, () => void send('lend', { card, to: g.turn }, true)));
       }
     }
     if (tip) acts.push(button('Back', () => pick(picked), false, true));
@@ -660,7 +660,8 @@ export const help: GameModule['help'] = () =>
       el('li', {}, 'Push drives off what stands in the light. It stays on the shape, so a big one can be worn down by several players.'),
       el('li', {}, `Friends come in when you uncover them, bring something and warm the hearth. One that is dragged out onto the doorstep still brings it, but no warmth. One that stands in the light already can be called in for ${CALL} light.`),
       el('li', {}, 'The shapes get worse as the night goes on. And there is one fox in every game, of several kinds. It may be anywhere, and nobody knows which it is.'),
-      el('li', {}, 'Tell each other what you have seen. On somebody else\'s turn you may offer them one card marked "can lend", and draw another for it.'),
+      el('li', {}, 'Tell each other what you have seen. On somebody else\'s turn you may offer them one card marked "can lend".'),
+      el('li', {}, el('b', {}, 'Lending costs you nothing: when they take the card, you draw another one at once.')),
       el('li', {}, 'At the end of your turn you discard what is left and draw five.'),
       el('li', {}, `The bar at the top is the clock. A choice waits ${QUESTION_MS / 1000} seconds and then takes what the bar says. A turn has ${TURN_MS / 60_000} minutes, then the others may end it.`),
     ),

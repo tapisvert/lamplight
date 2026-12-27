@@ -11,6 +11,6 @@ await hostMain(
     id: 'lamplight',
     web: { title: 'Lamplight', module: new URL(import.meta.url.endsWith('.ts') ? './web.ts' : './web.js', import.meta.url) },
     extra: { night: { type: 'string', default: 'calm' } },
-    extraHelp: '  --night N       calm (default), dark or moonless',
+    extraHelp: '  --night N       calm (default), dark or moonless; the players can change it in the lobby',
   },
 );
