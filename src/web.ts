@@ -123,10 +123,14 @@ function lane(v: View, g: TableScene, pick?: (key: string) => void, picked = '')
       return el(
         'div',
         { class: `lp-step${step === DOORSTEP ? ' door-step' : ''}`, 'data-step': step },
-        ...g.lane.filter((w) => w.step === step).map((w) => {
-          const key = `shape ${w.id}`;
-          return shapeCard(v, w, { key, onclick: pick && (() => pick(key)), cls: key === picked ? 'picked' : '' });
-        }),
+        el(
+          'div',
+          { class: 'place' },
+          ...g.lane.filter((w) => w.step === step).map((w) => {
+            const key = `shape ${w.id}`;
+            return shapeCard(v, w, { key, onclick: pick && (() => pick(key)), cls: key === picked ? 'picked' : '' });
+          }),
+        ),
         el('span', {}, where(step)),
       );
     }),
@@ -169,14 +173,19 @@ function pots(g: TableScene, show?: { gone(): void; fire(): void }): HTMLElement
   );
 }
 
-function crew(v: View, g: TableScene): HTMLElement {
+function crew(v: View, g: TableScene, piles = false): HTMLElement {
   return el(
     'ul',
     { class: 'lp-crew' },
     ...g.players.map((p, i) => {
       const me = i === v.seat;
       const note = g.waiting.includes(i) ? (me ? ' choose' : ' is choosing') : !v.seats[i]?.connected ? ' is away' : p.lent ? (me ? ' have helped' : ' has helped') : '';
-      return el('li', { class: `${g.turn === i ? 'turn' : ''}${v.seats[i]?.connected ? '' : ' away'}`, 'data-seat': i, 'data-key': `seat ${i}` }, `${me ? 'You' : nameOf(v, i)}${note}`);
+      return el(
+        'li',
+        { class: `${g.turn === i ? 'turn' : ''}${v.seats[i]?.connected ? '' : ' away'}`, 'data-seat': i, 'data-key': `seat ${i}` },
+        `${me ? 'You' : nameOf(v, i)}${note}`,
+        piles && el('small', {}, `Hand ${p.hand}, deck ${p.deck}, discard ${p.discard.length}`),
+      );
     }),
   );
 }
@@ -329,15 +338,10 @@ function drawTable(box: HTMLElement, v: View, log: Log, clock: HTMLElement): voi
   const g = scene(v);
   box.replaceChildren(
     clock,
-    el(
-      'div',
-      { class: 'lp-left' },
-      el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim', 'data-key': 'woods' }, woods(g))),
-      lane(v, g),
-      pots(g),
-      el('div', { class: 'lp-market' }, ...g.market.map((n, i) => toolCard(n, { cost: true, key: `market ${i}` }))),
-      crew(v, g),
-    ),
+    el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim', 'data-key': 'woods' }, woods(g))),
+    lane(v, g),
+    el('div', { class: 'lp-low' }, pots(g), el('div', { class: 'lp-market' }, ...g.market.map((n, i) => toolCard(n, { cost: true, key: `market ${i}` })))),
+    crew(v, g, true),
     el('div', { class: 'lp-talk' }, played(v, g), log.node),
   );
 }
@@ -348,6 +352,12 @@ const QUESTIONS: { [kind: string]: string } = {
   hound: 'Who pays?',
   look: 'Which shape do you look at?',
 };
+
+// There a page shows everything, whatever else is on the table.
+const roomy = matchMedia('(min-width: 900px) and (min-height: 501px)');
+
+// How many cards lie side by side: two rows of large ones beat one of slivers.
+const across = (n: number, large: boolean) => (n > 8 ? 5 : n > 6 ? 4 : large ? 3 : n > 5 ? 4 : Math.max(n, 4));
 
 // The card in hand that an answer has given away.
 const goes = (x: Given) => (x.kind === 'discard' ? x.pick : x.kind === 'burn' ? (x.pick as { hand?: string } | null)?.hand : undefined);
@@ -366,12 +376,29 @@ function saying(v: View, g: TableScene, x: Given): string {
 function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElement): (v: View) => void {
   let picked = '';        // data-key of what the player has tapped
   let feeding = false;    // choosing a card for the fire
+  let shopping = false;   // the market is open, where it is not always
   let last: View | null = null;
   let tapped: Element | null = null;
   box.addEventListener('click', (e) => (tapped = (e.target as Element).closest('button')), true);
   const again = () => last && draw(last);
+  // Somebody in another room does not see the screen in the middle.
+  const KEY = 'lamplight.whole';
+  let whole = false;
+  try {
+    whole = localStorage.getItem(KEY) === '1';
+  } catch {
+    // Storage can be blocked.
+  }
+  const keep = (on: boolean) => {
+    try {
+      localStorage.setItem(KEY, on ? '1' : '');
+    } catch {
+      // It holds until the page is closed.
+    }
+  };
   const pick = (key: string) => {
     picked = picked === key ? '' : key;
+    if (!picked && !key) shopping = false;
     feeding = false;
     again();
   };
@@ -382,6 +409,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     // One goes on with the same shape: from looking to uncovering to pushing.
     if (!['look', 'uncover', 'push', 'answer'].includes(action)) picked = '';
     feeding = false;
+    shopping = false;
     if (!(await table.act(action, args as never, any))) again();
   };
 
@@ -400,7 +428,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     copy.scrollIntoView({ block: 'end' });
   };
 
-  function question(v: View, g: TableScene, q: HandScene['questions'][number]): HTMLElement {
+  function question(v: View, g: TableScene, q: HandScene['questions'][number], lite: boolean): HTMLElement {
     // An answer stays right whatever the others do meanwhile.
     const reply = (...picks: number[]) => void send('answer', { id: q.id, picks }, true);
     if (q.kind === 'offer') {
@@ -429,7 +457,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
       'div',
       { class: 'lp-ask', 'data-ask': q.kind },
       SHAPES[cause] ? el('div', { class: 'cause' }, shapeFace(cause, 'up'), el('div', {}, el('h2', {}, QUESTIONS[q.kind]), el('p', {}, `${SHAPES[cause].title}: ${SHAPES[cause].text}`))) : el('h2', {}, QUESTIONS[q.kind]),
-      el('div', { class: 'row' }, ...q.options.map(option)),
+      el('div', { class: 'row', style: `--n:${across(q.options.length, lite)}` }, ...q.options.map(option)),
       q.min === 0 && el('button', { class: 'quiet', onclick: () => reply() }, 'Keep them all'),
     );
   }
@@ -441,7 +469,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     return el('div', {}, toolCard(name ?? null, { onclick }), el('small', { class: 'lp-dim' }, played ? 'played' : 'discarded'));
   }
 
-  function fuel(v: View, h: HandScene, discard: string[]): HTMLElement {
+  function fuel(v: View, h: HandScene, discard: string[], lite: boolean): HTMLElement {
     const choice = fuelOf(h.hand, scene(v).played, discard, v.seat as number);
     return el(
       'div',
@@ -450,7 +478,7 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
       el('p', {}, 'It is gone for good, and the better ones come round sooner. One a turn.'),
       el(
         'div',
-        { class: 'row' },
+        { class: 'row', style: `--n:${across(choice.length, lite)}` },
         ...choice.map((f) => fuelCard(v, f, () => void send('feed', f))),
       ),
       el('button', { class: 'quiet', onclick: () => pick('') }, 'Back'),
@@ -476,11 +504,16 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     const good = g.market[slot];
     const card = kind === 'card' && h?.hand.includes(ref) ? ref : '';
     if (!w && !good && !card) picked = '';
-    if (!free) feeding = false;
+    if (!free) feeding = shopping = false;
+    // What the screen in the middle shows need not be here as well, except for
+    // the lane: one points at it, and what a player saw alone is only here.
+    const small = v.tableScreens > 0 && !roomy.matches;
+    const lite = small && !whole;
+    const asked = questions.some((q) => !q.optional);
+    const choosing = asked || feeding;
 
     let tip: [string, string] | null = null;
     // A question comes first; what was tapped waits until it is answered.
-    const asked = questions.some((q) => !q.optional);
     if (asked) tip = null;
     else if (w) {
       const face = faceOf(v, w);
@@ -509,10 +542,12 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
       }
     }
     if (tip) acts.push(button('Back', () => pick(picked), false, true));
+    else if (shopping) acts.push(button('Back', () => pick(''), false, true));
     else if (free && !asked) {
       if (h?.hand.length) acts.push(button('Play all', () => void playAll()));
+      if (lite) acts.push(button('Buy', () => ((shopping = true), again()), g.market.every((n) => !n || TOOLS[n].cost > g.light), true));
       if (g.fed) acts.push(button('Burned one', () => {}, true, true));
-      else acts.push(button(`Burn a card (${FEED} light)`, () => ((feeding = true), again()), g.light < FEED, true));
+      else acts.push(button(lite ? 'Burn a card' : `Burn a card (${FEED} light)`, () => ((feeding = true), again()), g.light < FEED, true));
       acts.push(button('End turn', () => void send('end'), false, !!h?.hand.length));
     } else if (seat !== null && g.slow && playing_ && !questions.length) {
       acts.push(button(g.waiting.length ? 'Choose for them' : `End ${nameOf(v, g.turn)}'s turn`, () => void send('skip', g.waiting.length ? 'question' : 'turn', true), false, true));
@@ -521,36 +556,50 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
     const others = g.waiting.filter((i) => i !== seat).map((i) => nameOf(v, i));
     const given = h?.given;
     const door = g.lane.filter((x) => x.step === DOORSTEP && x.face && !SHAPES[x.face].friend && !SHAPES[x.face].gift && x.sits < 2);
-    const prompt = !playing_ || asked ? '' : others.length ? `${given ? `${saying(v, g, given)} ` : ''}Waiting for ${others.join(' and ')}.` : mine
+    const prompt = !playing_ || asked ? '' : shopping ? 'What you buy goes on your discard pile. Tap a card to see what it does.' : others.length ? `${given ? `${saying(v, g, given)} ` : ''}Waiting for ${others.join(' and ')}.` : mine
       ? h?.hand.length ? `Your turn: play your cards for light and push. Tap anything to see what it does.` : door.length ? `${door.map((x) => SHAPES[x.face as string].title).join(' and ')} on the doorstep: it gets in when you end your turn.` : 'Tap a shape or a market card, or end your turn.'
       : `${nameOf(v, g.turn)}'s turn.${seat === null ? '' : ' Tap a card that can be lent to offer it.'}`;
 
+    const market = () =>
+      el('div', { class: 'lp-market', 'aria-label': 'Market' }, ...g.market.map((n, i) => {
+        const key = `market ${i}`;
+        return toolCard(n, { cost: true, key, cls: `${free && n && TOOLS[n].cost > g.light ? 'off' : ''}${picked === key ? ' picked' : ''}`, onclick: () => pick(key) });
+      }));
+    const piles = { gone: () => showGone(scene(last as View)), fire: () => showCards('Burned cards', scene(last as View).burnt, 'Nothing yet. A thin deck comes round faster.') };
+    const quiet = (text: string, onclick: () => void) => el('button', { class: 'lp-pile', type: 'button', onclick }, text);
+    const deck = me && quiet(`Deck ${me.deck}, discard ${me.discard.length}`, () => showCards('Your discard pile', scene(last as View).players[seat as number].discard, 'It is empty.'));
+    const swap = small && quiet(whole ? 'Hand only' : 'Whole table', () => {
+      whole = !whole;
+      keep(whole);
+      again();
+    });
+
     const scroll = box.scrollTop;
+    box.classList.toggle('lite', lite);
+    box.classList.toggle('choosing', choosing);
     box.replaceChildren(
       clock,
       el(
         'div',
         { class: 'lp-left' },
-        el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim', 'data-key': 'woods' }, woods(g))),
+        !lite && el('div', { class: 'lp-stats' }, hearth(g), el('span', { class: 'lp-dim', 'data-key': 'woods' }, woods(g))),
         lane(v, g, pick, picked),
-        pots(g, { gone: () => showGone(scene(last as View)), fire: () => showCards('Burned cards', scene(last as View).burnt, 'Nothing yet. A thin deck comes round faster.') }),
-        el('div', { class: 'lp-market', 'aria-label': 'Market' }, ...g.market.map((n, i) => {
-          const key = `market ${i}`;
-          return toolCard(n, { cost: true, key, cls: `${free && n && TOOLS[n].cost > g.light ? 'off' : ''}${picked === key ? ' picked' : ''}`, onclick: () => pick(key) });
-        })),
+        pots(g, piles),
+        !lite && market(),
       ),
       el(
         'div',
         { class: 'lp-talk' },
-        crew(v, g),
-        el('div', { class: 'lp-logbox' }, log.node, el('button', { class: 'quiet', type: 'button', onclick: showLog }, 'Log')),
+        !lite && crew(v, g),
+        !lite && el('div', { class: 'lp-logbox' }, log.node),
       ),
       el(
         'div',
         { class: 'lp-mine' },
-        el('div', { class: 'lp-stats' }, played(v, g), me && el('button', { class: 'lp-pile', type: 'button', onclick: () => showCards('Your discard pile', scene(last as View).players[seat as number].discard, 'It is empty.') }, `Deck ${me.deck}, discard ${me.discard.length}`)),
+        el('div', { class: 'lp-stats' }, !lite && played(v, g), el('span', { class: 'lp-links' }, swap, quiet('Log', showLog), deck)),
+        shopping && market(),
         // While one of them has to go, the hand is already up there as the choices.
-        el('div', { class: 'lp-hand', hidden: feeding || questions.some((q) => q.kind === 'discard' || q.kind === 'burn') }, ...(h?.hand ?? []).map((id) => {
+        el('div', { class: 'lp-hand', style: `--n:${across(h?.hand.length ?? 0, lite)}`, hidden: feeding || shopping || questions.some((q) => q.kind === 'discard' || q.kind === 'burn') }, ...(h?.hand ?? []).map((id) => {
           const key = `card ${id}`;
           // The first tap says what it does, the second plays it.
           return toolCard(known(v, id) ?? null, { key, cls: `${key === picked ? 'picked' : ''}${given && goes(given) === id ? ' going' : ''}`, onclick: () => (free && picked === key ? void send('play', id) : pick(key)) });
@@ -558,8 +607,8 @@ function phone(box: HTMLElement, table: TableHandle, log: Log, clock: HTMLElemen
         el(
           'div',
           { class: 'lp-foot' },
-          ...questions.map((q) => question(v, g, q)),
-          feeding && h && me && fuel(v, h, me.discard),
+          ...questions.map((q) => question(v, g, q, lite)),
+          feeding && h && me && fuel(v, h, me.discard, lite),
           !feeding && (tip ? el('p', { class: 'lp-tip', role: 'status' }, el('b', {}, tip[0]), ' ', tip[1]) : prompt && el('p', { class: 'lp-dim', role: 'status' }, prompt)),
           !feeding && acts.length > 0 && el('div', { class: 'lp-acts' }, ...acts),
         ),

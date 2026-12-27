@@ -55,6 +55,9 @@ test('a turn with three phones: look alone, uncover, a question to everybody, a 
   const g = await sit(['Ann', 'Bob', 'Cat'], rigged(3, ['gust', 'moth', 'badger'], DECK));
   const [ann, bob, cat] = g.phones;
   try {
+    // With a tablet on the table a phone is a hand of cards, until one asks for more.
+    assert.deepEqual(await Promise.all(g.phones.map((p) => p.locator('.lp-hearth, .lp-market, .lp-log').count())), [0, 0, 0]);
+    for (const p of [ann, bob]) await p.tap('text="Whole table"');
     // Ann plays her hand and looks at the shape by herself.
     await ann.tap('text=Play all');
     await ann.waitForSelector('.lp-count >> text="4 light"');
@@ -168,6 +171,8 @@ test('the market, and a night that ends well', async () => {
   try {
     await ann.tap('text=Play all');
     await ann.waitForSelector('.lp-count >> text="4 light"');
+    assert.equal(await ann.locator('.lp-market .tool').count(), 0);
+    await ann.tap('text="Buy"');
     assert.equal(await ann.locator('.lp-market .tool').count(), 5);
     // The first tap only says what it is.
     const card = ann.locator('.lp-market .tool:not(.off)').first();
@@ -175,7 +180,7 @@ test('the market, and a night that ends well', async () => {
     await card.tap();
     assert.equal(g.state().light, 4);
     await ann.tap('text=/^Buy it/');
-    await ann.waitForSelector('text=/^You buy an? /'); // a market price reads like the pot does
+    await g.tablet.waitForSelector('text=/^Ann buys an? /'); // a market price reads like the pot does
     assert.ok(g.state().players[0].discard.includes(name as string));
     // Skip to the last shape of the night.
     const s = g.state();
@@ -226,6 +231,104 @@ test('a question shows its clock to the whole table, also on a page that is load
     assert.ok(left > 40 && left <= 56, `${left} s left`);
     const [bar, track] = await Promise.all(['.lp-clock .track i', '.lp-clock .track'].map((s) => bob.locator(s).boundingBox()));
     assert.ok(bar && track && bar.width / track.width < 0.94 && bar.width / track.width > 0.6);
+  } finally {
+    await g.close();
+  }
+});
+
+// Chrome's page on a Pixel 9 and a Pixel 10 Pro XL: 412 by 923 and 448 by 997
+// for the screen, less a generous share for the bars.
+const UPRIGHT = [[412, 760], [448, 830]];
+
+test('nobody has to scroll: seven cards, a full lane, a question, with and without a big screen', async () => {
+  const deck = ['hand', 'rope', 'tinder', 'almanac', 'stick', 'whistle', 'candle', 'spark', 'spark', 'spark'];
+  const g = await sit(['Ann', 'Bob'], rigged(2, ['moth', 'crow', 'badger', ...Array.from({ length: 9 }, () => 'gust')], deck));
+  const [ann] = g.phones;
+  const s = g.state;
+  const tokens = g.table.save().seats.map((x) => x.token);
+  const act = (seat: number, action: string, args: unknown = null) => {
+    const r = g.table.act(tokens[seat], action, args as never);
+    assert.ok(r.accepted, `${action}: ${r.error}`);
+  };
+  const fits = async (when: string) => {
+    for (const [width, height] of UPRIGHT) {
+      await ann.setViewportSize({ width, height });
+      const over = await ann.evaluate(() => [...document.querySelectorAll('.lamp, .lp-ask')].map((e) => e.scrollHeight - e.clientHeight));
+      assert.ok(over.every((n) => n <= 0), `${when}, ${width} by ${height}: ${over} px too tall`);
+      const buttons = await ann.locator('.lp-acts button, .lp-ask button').all();
+      for (const b of buttons) {
+        const box = await b.boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= height, `${when}: ${await b.innerText()}`);
+      }
+    }
+  };
+  try {
+    while (s().lane.length < 6 || s().turn !== 0 || s().flow.questions.length) {
+      s().hearth = 9;
+      const q = s().flow.questions[0];
+      if (q) act(q.seat, 'answer', { id: q.id, picks: [0] });
+      else act(s().turn, 'end');
+    }
+    for (const wide of [false, true]) {
+      if (wide) await ann.tap('text="Whole table"');
+      while (s().players[0].hand.length < 7) {
+        const id = s().players[0].deck.shift() as string;
+        g.table.store?.secrets[id].shown.push(0);
+        s().players[0].hand.push(id);
+      }
+      s().light = 9;
+      s().push = 4;
+      act(0, 'look', s().lane.find((w) => !w.face && !w.seen.length)?.id);
+      await ann.waitForFunction(() => document.querySelectorAll('.lp-hand .tool').length === 7);
+      await fits('a turn');
+      await ann.tap('.lp-lane .shape >> nth=-1');
+      await fits('a shape and what it does');
+      await ann.tap('text="Back"');
+      await ann.tap('text=/^Burn a card/');
+      await fits('something for the fire');
+      await ann.tap('text="Back"');
+      act(0, 'uncover', s().lane.find((w) => g.table.store?.secrets[w.id]?.value === 'gust')?.id);
+      await ann.waitForSelector('[data-ask=discard]');
+      await fits('a question');
+      for (const q of [...s().flow.questions]) act(q.seat, 'answer', { id: q.id, picks: [0] });
+    }
+  } finally {
+    await g.close();
+  }
+});
+
+test('the big screen is filled, with places shaped like cards, in an empty lane and in a full one', async () => {
+  const g = await sit(['Ann', 'Bob', 'Cat'], rigged(3, ['hare', 'moth', 'crow', 'badger', 'bear', 'moth', 'badger'], DECK));
+  try {
+    const tokens = g.table.save().seats.map((x) => x.token);
+    const look = async (width: number, height: number) => {
+      await g.tablet.setViewportSize({ width, height });
+      const m = await g.tablet.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number; right: number; bottom: number };
+        return {
+          cards: [...document.querySelectorAll('.place, .lp-market .tool')].map(box),
+          parts: [...document.querySelectorAll('.lamp > *')].map(box),
+          lost: [...document.querySelectorAll('.place, .lp-market .tool, .shape, .lamp')].filter((e) => e.scrollHeight - e.clientHeight > 1).length,
+        };
+      });
+      for (const c of m.cards) assert.ok(Math.abs(c.width / c.height - 5 / 7) < 0.02, JSON.stringify(c));
+      const right = Math.max(...m.parts.map((p) => p.right));
+      const bottom = Math.max(...m.parts.map((p) => p.bottom));
+      assert.ok(right > width * 0.97 && bottom > height * 0.95, `${width} by ${height}: ends at ${right}, ${bottom}`);
+      assert.equal(m.lost, 0);
+      const lane = m.cards.slice(0, 6);
+      return lane.reduce((sum, c) => sum + c.width, 0) / width;
+    };
+    const empty = await look(1920, 1080);
+    assert.ok(empty > 0.6, `the lane takes ${empty} of the width`);
+    await look(1180, 820);
+    while (g.state().lane.length < 6) {
+      g.state().hearth = 9;
+      assert.ok(g.table.act(tokens[g.state().turn], 'end', null).accepted);
+    }
+    assert.equal(await look(1920, 1080), empty);
+    await look(1180, 820);
+    await look(820, 1180);
   } finally {
     await g.close();
   }
