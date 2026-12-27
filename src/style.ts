@@ -44,6 +44,9 @@ div.shape, div.tool, div.pile { cursor: default; }
 .sockets .pip.socket { background: none; box-shadow: inset 0 0 0 1.5px currentColor; opacity: .6; }
 
 .tool { all: unset; box-sizing: border-box; background: var(--card); color: var(--ink); border-radius: 9px; padding: 5px 3px; min-height: 70px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 2px; text-align: center; cursor: pointer; font-size: .78rem; font-weight: 700; line-height: 1.1; }
+button.tool:active, button.shape:active, .lp-ask button:active, .lp-acts button:active { filter: brightness(.85); transform: scale(.96); }
+.sent { opacity: .5; }
+.tool.going { opacity: .45; outline: 2px dashed var(--ember); outline-offset: -2px; }
 .tool.off { opacity: .55; } .tool.none { background: #0002; }
 .tool:focus-visible, .tool.picked { outline: 3px solid var(--light); opacity: 1; }
 .pips { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; align-items: center; align-self: center; }

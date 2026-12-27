@@ -80,6 +80,10 @@ test('a turn with three phones: look alone, uncover, a question to everybody, a 
     assert.ok(box && box.y >= 0 && box.y + box.height <= 640, JSON.stringify(box));
     await bob.tap('[data-ask=discard] [data-tool=spark]');
     await ann.waitForSelector('text=Waiting for Cat.');
+    // Bob's card goes when Cat has chosen too. Until then he sees that his choice counts.
+    await bob.waitForSelector('text="You discard Spark. Waiting for Cat."');
+    assert.equal(await bob.locator('.lp-hand .tool.going').count(), 1);
+    assert.equal(await cat.locator('.tool.going').count(), 0);
     await cat.tap('[data-ask=discard] [data-tool=stick] , [data-ask=discard] [data-tool=spark]');
     await ann.waitForSelector('text="End turn"');
     // The pile shows what has left.

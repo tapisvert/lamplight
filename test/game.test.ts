@@ -166,8 +166,12 @@ test('an uncovered gust makes everybody choose at once, and nobody else can act 
   assert.equal(g.ask(1)[0].options.length, 5);
   g.answer(1, 0);
   assert.equal(g.s().players[1].hand.length, 5, 'nothing happens before the last has chosen');
+  const given = () => g.views.map((v) => (v.local as unknown as HandScene).given);
+  assert.deepEqual(given(), [null, { kind: 'discard', pick: g.s().players[1].hand[0] }, null], 'but whoever has chosen is told so, and nobody else');
+  assert.ok(!('given' in (g.views[0].global as object)));
   g.answer(0, 2);
   g.answer(2, 4);
+  assert.deepEqual(given(), [null, null, null]);
   assert.deepEqual(g.s().players.map((p) => p.hand.length), [2, 4, 4]);
   assert.deepEqual(g.s().players.map((p) => p.discard.length), [1, 1, 1]);
   assert.equal(g.s().lane.length, 0);

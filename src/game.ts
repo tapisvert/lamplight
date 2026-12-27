@@ -103,6 +103,7 @@ export interface State {
   slow: boolean;                // the turn has taken long, others may end it
   over: 'won' | 'lost' | null;
   log: Kept[];
+  given: { [seat: string]: Given }; // answers that wait for the others'
   flow: flow.Flow;
 }
 
@@ -134,10 +135,18 @@ export interface TableScene {
   log: Entry[];
 }
 
+// What a player has answered while others still choose. Only they are told: it
+// counts, and nothing has happened yet.
+export interface Given {
+  kind: string;
+  pick: Json;                   // the option they took, null for none
+}
+
 export interface HandScene {
   hand: string[];               // ids; the names come with the opened secrets
   looks: { [walker: string]: string }; // under which id this player saw its face
   questions: { id: number; kind: string; options: Json[]; min: number; max: number; about: Json; optional: boolean; fallback: number[] }[];
+  given: Given | null;
   log: Entry[];                 // what only this player may know
 }
 
@@ -606,6 +615,8 @@ function endTurn(s: State, ctx: Context): void {
 
 // Runs what is on the stack and looks whether that ended the game.
 function settle(s: State, ctx: Context): State {
+  // With the last answer in, all of them happen, and there may be new questions.
+  if (!flow.blocked(s.flow)) s.given = {};
   const done = flow.run(s, s.flow, handlers, ctx);
   if (s.over === 'lost') return s;
   if (done && !s.woods.length && !s.lane.length) s.over = 'won';
@@ -627,7 +638,9 @@ export const priceOf = (w: Pick<Walker, 'seen'>, seat: number) => (w.seen.includ
 function act(s: State, seat: number, action: string, args: Json, ctx: Context): void {
   if (action === 'answer') {
     const a = args as { id: number; picks: number[] } | null;
+    const q = s.flow.questions.find((x) => x.id === a?.id);
     flow.answer(s.flow, seat, a?.id as number, a?.picks);
+    if (q && q.then === null) s.given[seat] = { kind: q.kind, pick: a?.picks.length ? q.options[a.picks[0]] : null };
     // The rest get their full time for the next question.
     if (!flow.blocked(s.flow)) ctx.clearDeadline('question');
     return;
@@ -764,7 +777,7 @@ function otherwise(f: flow.Flow): Otherwise | null {
 // `order` lets a test say what comes out of the woods.
 export const lamplight = (night: Night = 'calm', order = (woods: string[]) => woods): Game<State> => ({
   id: 'lamplight',
-  version: '2',
+  version: '3',
   minSeats: 1,
   maxSeats: 5,
   setup(ctx) {
@@ -792,6 +805,7 @@ export const lamplight = (night: Night = 'calm', order = (woods: string[]) => wo
       slow: false,
       over: null,
       log: [],
+      given: {},
       flow: flow.newFlow(),
     };
     for (const seat of everybody(s)) draw(s, seat, HAND, ctx);
@@ -837,7 +851,7 @@ export const lamplight = (night: Night = 'calm', order = (woods: string[]) => wo
   localScene: (s, seat) => {
     const looks = Object.fromEntries(Object.entries(s.looks).flatMap(([w, by]) => (by[seat] ? [[w, by[seat]]] : [])));
     const questions = (flow.questionsFor(s.flow, seat) as { id: number }[]).map((q) => ({ ...q, fallback: s.flow.questions.find((x) => x.id === q.id)?.fallback }));
-    return structuredClone({ hand: s.players[seat].hand, looks, questions, log: readable(s, seat) }) as unknown as Json;
+    return structuredClone({ hand: s.players[seat].hand, looks, questions, given: s.given[seat] ?? null, log: readable(s, seat) }) as unknown as Json;
   },
   outcome(s) {
     if (!s.over) return null;
