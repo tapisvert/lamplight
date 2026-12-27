@@ -326,6 +326,15 @@ test('the big screen is filled, with places shaped like cards, in an empty lane 
       g.state().hearth = 9;
       assert.ok(g.table.act(tokens[g.state().turn], 'end', null).accepted);
     }
+    // As much as a card can have to say.
+    const s = g.state();
+    for (const w of s.lane) if (w.face) Object.assign(w, { bitten: true, loot: 'lantern', push: 1 });
+    const bear = s.lane.find((w) => g.table.store?.secrets[w.id].value === 'bear');
+    assert.ok(bear);
+    Object.assign(bear, { bitten: true, loot: 'lantern' });
+    s.light = 9;
+    assert.ok(g.table.act(tokens[s.turn], 'uncover', bear.id).accepted);
+    await g.tablet.waitForSelector('.lp-lane [data-shape=bear]');
     assert.equal(await look(1920, 1080), empty);
     await look(1180, 820);
     await look(820, 1180);

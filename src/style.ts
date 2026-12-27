@@ -157,23 +157,23 @@ button.tool:active, button.shape:active, .lp-ask button:active, .lp-acts button:
 
   .lp-lane { grid-area: lane; container-type: size; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
   .lp-step { background: none; min-height: 0; padding: 0; font-size: 1.05rem; line-height: 1.6rem; display: grid; gap: .1rem; }
-  .place { width: min((100cqw - 3rem) / ${LANE + 1}, (100cqh - 1.8rem) * 5 / 7); aspect-ratio: 5 / 7; display: flex; flex-direction: column; gap: .3rem; background: #0003; border-radius: .8rem; box-shadow: inset 0 0 0 2px #0002; }
+  .place { container-type: inline-size; width: min((100cqw - 3rem) / ${LANE + 1}, (100cqh - 1.8rem) * 5 / 7); aspect-ratio: 5 / 7; display: flex; flex-direction: column; gap: .3rem; background: #0003; border-radius: .8rem; box-shadow: inset 0 0 0 2px #0002; }
   .door-step { background: none; } .door-step .place { background: linear-gradient(#e2703a22, #e2703a77); box-shadow: inset 0 0 0 2px #e2703a66; }
-  .place .shape { flex: 1 1 0; min-height: 0; width: 100%; border-radius: .8rem; }
-  .shape { font-size: 1.25rem; padding: .4rem .3rem; gap: .3rem; align-content: center; overflow: hidden; } .shape small { font-size: 1rem; }
-  .shape svg { width: 5.2rem; height: 5.2rem; } .place .shape:not(:only-child) svg { width: 2.4rem; height: 2.4rem; } .place .shape:nth-last-child(n+3), .place .shape:nth-last-child(n+3) ~ .shape { font-size: 1rem; padding: .1rem; gap: 0; svg { width: 1.6rem; height: 1.6rem; } }
+  .place .shape { flex: 1 1 0; min-height: 0; width: 100%; border-radius: .8rem; font-size: min(1.25rem, 10.5cqw); small { font-size: .8em; } svg { width: 44cqw; height: 44cqw; } .pip { width: .72em; height: .72em; border-radius: .18em; } }
+  .shape { font-size: 1.25rem; padding: .3rem; gap: .3rem; align-content: center; overflow: hidden; } .shape small { font-size: 1rem; }
+  .shape svg { width: 5.2rem; height: 5.2rem; } .place .shape:not(:only-child) svg { width: 18cqw; height: 18cqw; } .place .shape:nth-last-child(n+3), .place .shape:nth-last-child(n+3) ~ .shape { font-size: min(1rem, 8.5cqw); padding: .1rem; gap: 0; svg { width: 12cqw; height: 12cqw; } }
   .sockets { gap: .25rem; } .sockets .pip { width: .95rem; height: .95rem; border-radius: .25rem; }
 
   .lp-low { grid-area: low; min-height: 0; display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3.4fr); gap: 1rem; }
   .lp-pots { grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: .6rem; } .pot, .pile { min-height: 0; padding: .5rem .7rem; border-radius: .7rem; overflow: hidden; }
-  .lp-count { font-size: 1.5rem; } .pot .pips { gap: .2rem; } .pot .pip { width: 1.1rem; height: 1.1rem; }
+  .lp-count { font-size: 1.35rem; } .pot .pips { gap: .2rem; } .pot .pip { width: 1.1rem; height: 1.1rem; }
   .pile { font-size: 1rem; gap: .4rem; flex-direction: column; justify-content: center; text-align: center; } .pile svg { width: 2.8rem; height: 2.8rem; } .pile em { font-size: 1.2rem; }
   .lp-market { container-type: size; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
   .lp-market .tool { width: min((100cqw - 2.4rem) / 5, 100cqh * 5 / 7); aspect-ratio: 5 / 7; min-height: 0; border-radius: .8rem; padding: .7rem .4rem; font-size: 1.2rem; }
   .tool .pips { gap: .3rem; } .tool .pip { width: 1.7rem; height: 1.7rem; } .tool small, .tool .cost { font-size: 1rem; } .tool .cost { border-radius: .4rem; padding: .1rem .5rem; }
 
   .lp-crew { grid-area: crew; flex-wrap: nowrap; gap: .6rem; } .lp-crew li { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1.25rem; font-weight: 700; border-radius: .7rem; padding: .35rem .8rem; border-width: 3px; }
-  .lp-crew small { display: block; font-weight: 400; font-size: .95rem; color: var(--chalk-dim); overflow: hidden; text-overflow: ellipsis; }
+  .lp-crew small { display: block; white-space: normal; font-weight: 400; font-size: .95rem; color: var(--chalk-dim); overflow: hidden; text-overflow: ellipsis; }
   .lp-talk { grid-area: talk; display: flex; flex-direction: column; gap: .7rem; min-height: 0; } .lp-talk .lp-played { min-height: 3rem; align-content: center; padding-right: 6.5rem; }
   .lp-played { flex: none; gap: .3rem; } .chip { font-size: 1.05rem; border-radius: .4rem; padding: .1rem .5rem; }
   .lp-log { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; background: #0002; border-radius: .7rem; padding: .5rem .8rem; font-size: 1.05rem; line-height: 1.35; } .lp-log .head { font-size: 1rem; margin-top: .5rem; }
