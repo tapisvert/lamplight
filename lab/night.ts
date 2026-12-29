@@ -21,6 +21,8 @@ export function openNight(night: Night, seed: number) {
     const r = table.act(token, m.action, m.args);
     if (!r.accepted) throw new Error(`night ${seed}: ${m.action} ${JSON.stringify(m.args)}: ${r.error}`);
   };
+  // A game with options waits in the lobby until somebody starts it.
+  play({ action: 'tapis.start', args: null });
   return { table, view: tracker.view, play, state: () => table.store?.game as State };
 }
 

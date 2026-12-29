@@ -222,6 +222,7 @@ function copyState(s: State): State {
     looks: Object.fromEntries(Object.entries(s.looks).map(([id, by]) => [id, { ...by }])),
     gone: s.gone.slice(),
     ran: s.ran.slice(),
+    given: { ...s.given },
     market: s.market.slice(),
     supply: s.supply.slice(),
     played: s.played.slice(),
@@ -289,7 +290,7 @@ function known(view: View): Known {
   if (supply.length !== g.supply) throw new Error(`the market pile should hold ${g.supply} cards, not ${supply.length}`);
 
   const told = Object.fromEntries(Object.entries(h.looks).map(([w, copy]) => [w, view.revealed.get(copy) as string]));
-  const questions = h.questions.map((q) => ({ ...q, seat, fallback: [], then: null }));
+  const questions = h.questions.map((q) => ({ ...q, seat, then: null }));
   const state: State = {
     players: [{ deck: [], hand: [...h.hand], discard: [...g.players[0].discard], lent: g.players[0].lent }],
     turn: g.turn,
@@ -314,6 +315,7 @@ function known(view: View): Known {
     slow: false,
     over: g.over,
     log: noLog,
+    given: h.given ? { [seat]: structuredClone(h.given) } : {},
     flow: {
       stack: g.pending.map((f) => ({ ...structuredClone(f), answers: [] })),
       questions: structuredClone(questions),
