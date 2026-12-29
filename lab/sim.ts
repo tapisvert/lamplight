@@ -23,6 +23,20 @@ export interface Move {
   args: Json;
 }
 
+// All a search needs. Sim.deal(view, rnd) makes one.
+export interface SimGame {
+  // null while the night is still going.
+  readonly over: 'won' | 'lost' | null;
+  // Everything that can be done now, whoever has to do it.
+  moves(): Move[];
+  // Plays one of those moves. This changes the game: copy() it first to keep it.
+  play(move: Move): void;
+  // Another game at the same point, with the same hidden cards.
+  copy(rnd?: Rnd): SimGame;
+  // A move in words. The same words mean the same move.
+  words(move: Move): string;
+}
+
 // sfc32. The seed is anything; the same one gives the same numbers.
 export function seeded(seed: string | number): Rnd {
   let h = 2166136261;
@@ -58,7 +72,7 @@ const games = Object.fromEntries(Object.keys(NIGHTS).map((n) => [n, lamplight(n 
 // Nobody reads a simulated game's log.
 const noLog = Object.assign([], { push: () => 0 }) as unknown as State['log'];
 
-export class Sim {
+export class Sim implements SimGame {
   readonly state: State;
   #faces: Map<string, string>; // of the cards that were there at the deal; never changed
   #made: number;               // cards made since, whose ids are "face#number"
